@@ -626,6 +626,7 @@ export class Game {
       }
     }
 
+    if (!paddle && !ball.stuck) return null;
     return { segments, bounces, paddle };
   }
 
