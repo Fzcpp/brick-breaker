@@ -477,13 +477,22 @@ export class Game {
   }
 
   private heightSpeedFactor(ball: Ball): number {
-    const byHeight = 0.86 + 0.3 * (1 - clamp(ball.y / H, 0, 1));
-    const downward = clamp(ball.dy / 140, 0, 1);
+    // 非线性曲线：上半段允许加速，越过中段后减速越来越猛。
+    const depth = clamp(ball.y / H, 0, 1);
+    const pivot = 0.45;
+    let byHeight: number;
+    if (depth <= pivot) {
+      byHeight = 1.2 - (depth / pivot) * 0.2;
+    } else {
+      const t = (depth - pivot) / (1 - pivot);
+      byHeight = 1 - Math.pow(t, 2.1) * 0.62;
+    }
+    const downward = clamp(ball.dy / 110, 0, 1);
     return 1 + (byHeight - 1) * downward;
   }
 
   get timeScale(): number {
-    return (this.slowmo > 0 ? 0.38 : 1) * (1 - this.danger * 0.35);
+    return (this.slowmo > 0 ? 0.38 : 1) * (1 - this.danger * 0.42);
   }
 
   private updateDanger(dt: number): void {
@@ -492,9 +501,10 @@ export class Game {
       const falling = this.balls.filter((ball) => !ball.stuck && ball.dy > 0);
       if (falling.length > 0) {
         const lowest = falling.reduce((max, ball) => Math.max(max, ball.y), 0);
-        target = clamp((lowest - H * 0.5) / (H * 0.5), 0, 1) * 0.85;
-        if (this.lives <= 1) target = Math.min(1, target + 0.25);
-        else if (this.lives === 2) target = Math.min(1, target + 0.1);
+        const depth = clamp((lowest - H * 0.55) / (H * 0.45), 0, 1);
+        target = Math.pow(depth, 1.8) * 0.95;
+        if (this.lives <= 1) target = Math.min(1, target + 0.2);
+        else if (this.lives === 2) target = Math.min(1, target + 0.08);
       }
       for (const orb of this.orbs) {
         if (orb.y > H * 0.55 && Math.abs(orb.x - this.paddle.x) < this.paddle.w / 2 + 130) {
