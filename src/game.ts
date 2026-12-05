@@ -10,9 +10,11 @@ import {
   Particle,
   Phase,
   PowerKind,
+  Difficulty,
+  Ring,
   WorldTheme,
 } from './types';
-import { LEVELS, WORLD_THEMES, generateEndlessWave } from './levels';
+import { COLS, LEVELS, WORLD_THEMES, generateEndlessWave } from './levels';
 import { clamp, rand, randInt, chance } from './util';
 
 export interface Paddle {
@@ -43,8 +45,14 @@ export type GameEvent =
   | { type: 'orb' }
   | { type: 'shield' }
   | { type: 'powerup'; kind: PowerKind }
+  | { type: 'stored'; kind: PowerKind }
+  | { type: 'portal' }
   | { type: 'loseLife'; lives: number }
   | { type: 'extraLife' }
+  | { type: 'perfect'; x: number; y: number }
+  | { type: 'overheat'; active: boolean }
+  | { type: 'phase2'; label: string }
+  | { type: 'bossPhase'; phase: number }
   | { type: 'levelClear' }
   | { type: 'gameOver' }
   | { type: 'victory' };
@@ -130,6 +138,16 @@ export class Game {
   lastDrop: PowerKind | null = null;
   worldTime = 0;
 
+  inventory: PowerKind[] = [];
+  overheat = false;
+  hitStop = 0;
+  slowmo = 0;
+  rings: Ring[] = [];
+  phase2Triggered = false;
+  initialBreakable = 0;
+  difficulty: Difficulty = 'normal';
+  seed = 20261205;
+
   powerups: Record<string, number> = {};
 
   onEvent: ((event: GameEvent) => void) | null = null;
@@ -138,11 +156,12 @@ export class Game {
     this.ctx = ctx;
   }
 
-  startCampaign(index: number): void {
+  startCampaign(index: number, difficulty: Difficulty = this.difficulty): void {
     this.mode = 'campaign';
+    this.difficulty = difficulty;
     this.levelIndex = clamp(index, 0, LEVELS.length - 1);
     this.score = 0;
-    this.lives = 3;
+    this.lives = this.startingLives();
     this.runTime = 0;
     this.bricksBroken = 0;
     this.nextLifeAt = 20000;
@@ -151,18 +170,37 @@ export class Game {
     this.phase = 'ready';
   }
 
-  startEndless(): void {
+  startEndless(seed = 20261205, difficulty: Difficulty = this.difficulty): void {
     this.mode = 'endless';
+    this.difficulty = difficulty;
+    this.seed = seed;
     this.wave = 1;
     this.levelIndex = 0;
     this.score = 0;
-    this.lives = 3;
+    this.lives = this.startingLives();
     this.runTime = 0;
     this.bricksBroken = 0;
     this.nextLifeAt = 20000;
     this.levelLivesLost = 0;
     this.loadEndlessWave();
     this.phase = 'ready';
+  }
+
+  startDaily(seed: number, difficulty: Difficulty = this.difficulty): void {
+    this.startEndless(seed, difficulty);
+    this.mode = 'daily';
+  }
+
+  private startingLives(): number {
+    return this.difficulty === 'casual' ? 5 : this.difficulty === 'hard' ? 2 : 3;
+  }
+
+  private difficultySpeed(): number {
+    return this.difficulty === 'casual' ? 0.92 : this.difficulty === 'hard' ? 1.14 : 1;
+  }
+
+  private ballBaseSpeed(): number {
+    return BASE_SPEED * this.level.speed * this.difficultySpeed();
   }
 
   nextLevel(): void {
@@ -192,7 +230,7 @@ export class Game {
 
   restart(): void {
     this.score = 0;
-    this.lives = 3;
+    this.lives = this.startingLives();
     this.runTime = 0;
     this.bricksBroken = 0;
     this.nextLifeAt = 20000;
@@ -211,15 +249,18 @@ export class Game {
     this.resetBoard();
     this.levelScoreStart = this.score;
     this.buildBricks(this.level.rows);
-    if (this.level.boss) this.spawnBoss(45);
+    this.initialBreakable = this.bricks.filter((b) => b.kind !== 'gold' && b.kind !== 'portal').length;
+    if (this.level.boss) this.spawnBoss(this.level.bossHp ?? 45);
   }
 
   private loadEndlessWave(): void {
-    this.level = generateEndlessWave(this.wave, 20261205);
+    this.level = generateEndlessWave(this.wave, this.seed);
     this.theme = WORLD_THEMES[this.level.world] ?? WORLD_THEMES[0];
     this.resetBoard();
     this.levelScoreStart = this.score;
     this.buildBricks(this.level.rows);
+    this.initialBreakable = this.bricks.filter((b) => b.kind !== 'gold' && b.kind !== 'portal').length;
+    if (this.level.boss) this.spawnBoss(this.level.bossHp ?? 45);
   }
 
   private resetBoard(): void {
@@ -230,7 +271,13 @@ export class Game {
     this.orbs = [];
     this.particles = [];
     this.floats = [];
+    this.rings = [];
     this.boss = null;
+    this.inventory = [];
+    this.overheat = false;
+    this.hitStop = 0;
+    this.slowmo = 0;
+    this.phase2Triggered = false;
     this.paddle.x = W / 2;
     this.paddle.targetX = W / 2;
     this.paddle.w = PADDLE_BASE_W;
@@ -278,6 +325,8 @@ export class Game {
           motionSpeed: 0,
           motionPhase: 0,
           seed: rand(0, 1000),
+          timer: -1,
+          portal: -1,
         };
 
         if (char >= '1' && char <= '8') {
@@ -310,6 +359,17 @@ export class Game {
           brick.hp = 1;
           brick.maxHp = 1;
           brick.points = 150;
+        } else if (char === 'P') {
+          brick.kind = 'portal';
+          brick.hp = 999;
+          brick.maxHp = 999;
+          brick.points = 0;
+        } else if (char === 'T') {
+          brick.kind = 'timed';
+          brick.hp = 1;
+          brick.maxHp = 1;
+          brick.points = 160;
+          brick.timer = 9;
         }
 
         if (this.level.motion) {
@@ -320,6 +380,11 @@ export class Game {
         this.bricks.push(brick);
       }
     }
+
+    const portals = this.bricks.filter((brick) => brick.kind === 'portal');
+    portals.forEach((brick, index) => {
+      brick.portal = index;
+    });
   }
 
   private spawnBoss(hp: number): void {
@@ -334,6 +399,8 @@ export class Game {
       fireTimer: 2.4,
       flash: 0,
       hitDrop: 0,
+      telegraph: 0,
+      phaseFlash: 0,
       alive: true,
     };
   }
@@ -344,12 +411,14 @@ export class Game {
       y: PADDLE_Y - BALL_R - 1,
       dx: 0,
       dy: 0,
-      speed: BASE_SPEED,
+      speed: this.ballBaseSpeed(),
       r: BALL_R,
       stuck: true,
       stuckOffset: 0,
       autoLaunch: 0,
       trail: [],
+      perfect: 0,
+      portalCooldown: 0,
     });
   }
 
@@ -401,10 +470,17 @@ export class Game {
   }
 
   update(dt: number): void {
-    const frame = Math.min(dt, 0.05);
+    const frame = Math.min(dt, 0.05) * (this.slowmo > 0 ? 0.38 : 1);
     this.worldTime += frame;
 
     if (this.paused) return;
+
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      this.updateEffects(frame);
+      return;
+    }
+    if (this.slowmo > 0) this.slowmo -= dt;
 
     if (this.phase === 'playing' || this.phase === 'ready') {
       this.accumulator += frame;
@@ -480,7 +556,7 @@ export class Game {
           if (ball.autoLaunch <= 0) {
             ball.stuck = false;
             ball.dx = rand(-40, 40);
-            ball.dy = -BASE_SPEED;
+            ball.dy = -this.ballBaseSpeed();
           }
         }
       }
@@ -488,17 +564,32 @@ export class Game {
   }
 
   private updateBrickMotion(): void {
-    if (!this.level.motion) return;
-    const motion = this.level.motion;
     for (const brick of this.bricks) {
       if (!brick.alive) continue;
-      if (!motion.rows.includes(brick.row)) continue;
-      brick.x = brick.baseX + Math.sin(this.time * motion.speed + brick.row * 0.55) * motion.amp;
+      if (brick.timer > 0) {
+        brick.timer -= STEP;
+        if (brick.timer <= 0) {
+          brick.kind = 'silver';
+          brick.hp = 2;
+          brick.maxHp = 2;
+          brick.points = 180;
+          brick.timer = -1;
+          brick.flash = 0.35;
+          this.emit({ type: 'brick', kind: brick.kind, combo: this.combo, hp: brick.hp });
+        }
+      }
+      if (brick.motion > 0) {
+        brick.x = brick.baseX + Math.sin(this.time * brick.motionSpeed + brick.motionPhase) * brick.motion;
+      } else {
+        brick.x = brick.baseX;
+      }
     }
   }
 
   private updateBalls(dt: number): void {
     for (const ball of this.balls) {
+      if (ball.perfect > 0) ball.perfect -= dt;
+      if (ball.portalCooldown > 0) ball.portalCooldown -= dt;
       if (ball.stuck) continue;
       const fire = (this.powerups.fire ?? 0) > 0;
       const slow = (this.powerups.slow ?? 0) > 0 ? 0.65 : 1;
@@ -586,8 +677,9 @@ export class Game {
 
     const offset = clamp((ball.x - p.x) / (p.w / 2), -1, 1);
     const angle = offset * 1.05;
-    const speed = Math.max(BASE_SPEED, Math.hypot(ball.dx, ball.dy));
-    ball.speed = Math.min(speed * 1.001, BASE_SPEED * 1.6);
+    const speed = Math.max(this.ballBaseSpeed(), Math.hypot(ball.dx, ball.dy));
+    const perfect = Math.abs(offset) < 0.16;
+    ball.speed = Math.min(speed * (perfect ? 1.09 : 1.001), BASE_SPEED * 2.2);
     ball.dx = Math.sin(angle) * ball.speed + p.vx * 0.18;
     ball.dy = -Math.abs(Math.cos(angle) * ball.speed);
     ball.y = p.y - ball.r - 1;
@@ -597,8 +689,13 @@ export class Game {
       ball.stuckOffset = clamp(ball.x - p.x, -p.w / 2 + ball.r, p.w / 2 - ball.r);
       ball.autoLaunch = 2.6;
     }
-    this.combo = 0;
-    this.comboTimer = 0;
+    if (perfect) {
+      ball.perfect = 0.5;
+      this.score += 30;
+      this.comboTimer = Math.max(this.comboTimer, 5.5);
+      this.addRing(ball.x, p.y, 48, '#ffe066', 3, 0.35);
+      this.emit({ type: 'perfect', x: ball.x, y: p.y });
+    }
     this.emit({ type: 'paddle' });
   }
 
@@ -650,6 +747,8 @@ export class Game {
     this.score += 3000;
     this.shake = 0.9;
     this.flash = 0.36;
+    this.slowmo = 1.3;
+    this.addRing(this.boss.x, this.boss.y, 500, '#ffffff', 6, 0.9);
     for (let i = 0; i < 80; i += 1) {
       this.spawnParticles(this.boss.x + rand(-120, 120), this.boss.y + rand(-40, 40), '#ff6ad5', 1);
     }
@@ -669,6 +768,25 @@ export class Game {
       const dx = ball.x - nearestX;
       const dy = ball.y - nearestY;
       if (dx * dx + dy * dy > ball.r * ball.r) continue;
+
+      if (brick.kind === 'portal') {
+        if (ball.portalCooldown <= 0) {
+          const portals = this.bricks.filter((item) => item.kind === 'portal' && item.alive);
+          if (portals.length >= 2) {
+            const index = portals.indexOf(brick);
+            const target = portals[(index + 1) % portals.length]!;
+            const direction = Math.sign(ball.dx) || (brick.col < COLS / 2 ? 1 : -1);
+            ball.x = target.x + target.w / 2 + direction * (target.w / 2 + ball.r + 4);
+            ball.y = target.y + target.h / 2;
+            ball.portalCooldown = 0.4;
+            ball.trail.length = 0;
+            this.addRing(brick.x + brick.w / 2, brick.y + brick.h / 2, 34, '#61f3ff', 2, 0.3);
+            this.addRing(target.x + target.w / 2, target.y + target.h / 2, 34, '#ff6ad5', 2, 0.3);
+            this.emit({ type: 'portal' });
+          }
+        }
+        return;
+      }
 
       if (fire) {
         this.damageBrick(brick, 2);
@@ -712,14 +830,14 @@ export class Game {
   private speedUpBall(ball: Ball): void {
     const speed = Math.hypot(ball.dx, ball.dy);
     if (speed < 1) return;
-    const target = Math.min(BASE_SPEED * 1.5, speed * 1.004);
+    const target = Math.min(BASE_SPEED * 1.9, speed * 1.004);
     ball.dx = (ball.dx / speed) * target;
     ball.dy = (ball.dy / speed) * target;
     ball.speed = target;
   }
 
   private damageBrick(brick: Brick, amount: number): void {
-    if (brick.kind === 'gold') {
+    if (brick.kind === 'gold' || brick.kind === 'portal') {
       this.spawnParticles(brick.x + brick.w / 2, brick.y + brick.h / 2, '#ffd166', 4);
       return;
     }
@@ -734,9 +852,15 @@ export class Game {
     brick.alive = false;
     this.bricksBroken += 1;
     this.combo += 1;
-    this.comboTimer = 2.2;
+    this.comboTimer = 5.5;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
-    const multiplier = 1 + Math.min(this.combo, 12) * 0.1;
+    if (this.combo >= 6 && !this.overheat) {
+      this.overheat = true;
+      this.flash = Math.max(this.flash, 0.16);
+      this.addRing(brick.x + brick.w / 2, brick.y + brick.h / 2, 120, '#ff7a2f', 4, 0.6);
+      this.emit({ type: 'overheat', active: true });
+    }
+    const multiplier = (1 + Math.min(this.combo, 12) * 0.1) * (this.overheat ? 2 : 1);
     const points = Math.round(brick.points * multiplier);
     this.score += points;
     if (this.score >= this.nextLifeAt && this.lives < 5) {
@@ -766,7 +890,9 @@ export class Game {
   private explodeBrick(source: Brick): void {
     this.emit({ type: 'explosion' });
     this.shake = Math.max(this.shake, 0.36);
-    this.flash = Math.max(this.flash, 0.1);
+    this.flash = Math.max(this.flash, 0.12);
+    this.hitStop = Math.max(this.hitStop, 0.055);
+    this.addRing(source.x + source.w / 2, source.y + source.h / 2, 190, '#ffb03a', 5, 0.55);
     for (const brick of this.bricks) {
       if (!brick.alive || brick === source || brick.kind === 'gold') continue;
       const dx = brick.x + brick.w / 2 - (source.x + source.w / 2);
@@ -781,14 +907,16 @@ export class Game {
       this.balls.push({
         x: brick.x + brick.w / 2,
         y: brick.y + brick.h / 2,
-        dx: Math.sin(angle + i) * BASE_SPEED,
-        dy: -Math.cos(angle + i) * BASE_SPEED,
-        speed: BASE_SPEED,
+        dx: Math.sin(angle + i) * this.ballBaseSpeed(),
+        dy: -Math.cos(angle + i) * this.ballBaseSpeed(),
+        speed: this.ballBaseSpeed(),
         r: BALL_R,
         stuck: false,
         stuckOffset: 0,
         autoLaunch: 0,
         trail: [],
+        perfect: 0,
+        portalCooldown: 0,
       });
     }
   }
@@ -796,39 +924,78 @@ export class Game {
   private updateCombo(dt: number): void {
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
-      if (this.comboTimer <= 0) this.combo = 0;
+      if (this.comboTimer <= 0) {
+        this.combo = 0;
+        if (this.overheat) {
+          this.overheat = false;
+          this.emit({ type: 'overheat', active: false });
+        }
+      }
     }
   }
 
   private updateBoss(dt: number): void {
     const boss = this.boss;
     if (!boss || !boss.alive) return;
-    boss.x += Math.sin(this.time * 0.8) * 90 * dt;
+
+    const ratio = clamp(boss.hp / boss.maxHp, 0, 1);
+    const phase = ratio > 0.66 ? 0 : ratio > 0.33 ? 1 : 2;
+    if (phase !== boss.phase) {
+      boss.phase = phase;
+      boss.phaseFlash = 0.7;
+      boss.fireTimer = 0.9;
+      boss.telegraph = 0;
+      this.shake = Math.max(this.shake, 0.4);
+      this.flash = Math.max(this.flash, 0.22);
+      this.addRing(boss.x, boss.y, 320, '#ff6ad5', 5, 0.7);
+      this.emit({ type: 'bossPhase', phase });
+    }
+
+    boss.x += Math.sin(this.time * 0.8) * (70 + phase * 22) * dt;
     boss.x = clamp(boss.x, 180, W - 180);
     boss.y = 160 + Math.sin(this.time * 1.3) * 16;
     if (boss.flash > 0) boss.flash -= dt;
+    if (boss.phaseFlash > 0) boss.phaseFlash -= dt;
+
+    if (boss.telegraph > 0) {
+      boss.telegraph -= dt;
+      if (boss.telegraph <= 0) this.fireOrbSpread(phase === 2 ? 5 : 3);
+    }
+
     boss.fireTimer -= dt;
     if (boss.fireTimer <= 0) {
-      boss.fireTimer = Math.max(1.2, 2.6 - (1 - boss.hp / boss.maxHp) * 1.2);
-      this.fireOrb();
+      boss.fireTimer = Math.max(1.05, 2.6 - phase * 0.55);
+      if (phase === 0) {
+        this.fireOrb(0);
+      } else {
+        boss.telegraph = 0.5;
+        this.addRing(boss.x, boss.y + boss.h / 2, 70, '#ff6ad5', 3, 0.5);
+      }
     }
   }
 
-  private fireOrb(): void {
+  private fireOrb(offset = 0): void {
     const boss = this.boss;
     if (!boss) return;
     const dx = this.paddle.x - boss.x;
     const dy = PADDLE_Y - boss.y;
-    const len = Math.hypot(dx, dy) || 1;
+    const base = Math.atan2(dy, dx);
+    const angle = base + offset;
     this.orbs.push({
       x: boss.x,
       y: boss.y + 20,
-      vx: (dx / len) * 190,
-      vy: (dy / len) * 190,
+      vx: Math.cos(angle) * 195,
+      vy: Math.sin(angle) * 195,
       r: 9,
       age: 0,
     });
     this.emit({ type: 'orb' });
+  }
+
+  private fireOrbSpread(count: number): void {
+    for (let i = 0; i < count; i += 1) {
+      this.fireOrb((i - (count - 1) / 2) * 0.2);
+    }
   }
 
   private updateOrbs(dt: number): void {
@@ -971,11 +1138,27 @@ export class Game {
         capsule.x < p.x + p.w / 2 + capsule.w / 2
       ) {
         this.capsules.splice(i, 1);
-        this.applyPowerup(capsule.kind);
+        this.collectPower(capsule.kind);
         continue;
       }
       if (capsule.y > H + 40) this.capsules.splice(i, 1);
     }
+  }
+
+  collectPower(kind: PowerKind): void {
+    if (this.inventory.length >= 3) {
+      this.applyPowerup(kind);
+      return;
+    }
+    this.inventory.push(kind);
+    this.emit({ type: 'stored', kind });
+  }
+
+  useSlot(index: number): void {
+    if (index < 0 || index >= this.inventory.length) return;
+    const kind = this.inventory.splice(index, 1)[0];
+    if (!kind) return;
+    this.applyPowerup(kind);
   }
 
   applyPowerup(kind: PowerKind): void {
@@ -1017,13 +1200,15 @@ export class Game {
         x: source.x,
         y: source.y,
         dx: rand(-260, 260),
-        dy: -BASE_SPEED,
-        speed: BASE_SPEED,
+        dy: -this.ballBaseSpeed(),
+        speed: this.ballBaseSpeed(),
         r: BALL_R,
         stuck: false,
         stuckOffset: 0,
         autoLaunch: 0,
         trail: [],
+        perfect: 0,
+        portalCooldown: 0,
       });
     }
   }
@@ -1031,6 +1216,10 @@ export class Game {
   private loseLife(): void {
     this.lives -= 1;
     this.levelLivesLost += 1;
+    if (this.overheat) {
+      this.overheat = false;
+      this.emit({ type: 'overheat', active: false });
+    }
     this.shake = 0.45;
     this.flash = 0.18;
     this.combo = 0;
@@ -1050,15 +1239,66 @@ export class Game {
 
   private checkLevelClear(): void {
     if (this.phase !== 'playing' && this.phase !== 'ready') return;
-    const remaining = this.bricks.some((brick) => brick.alive && brick.kind !== 'gold');
+    const breakable = this.bricks.filter((brick) => brick.alive && brick.kind !== 'gold' && brick.kind !== 'portal');
     const bossAlive = this.boss?.alive ?? false;
-    if (!remaining && !bossAlive) {
+
+    if (
+      !this.phase2Triggered
+      && this.level.phase2
+      && !bossAlive
+      && breakable.length > 0
+      && this.initialBreakable > 0
+      && breakable.length <= this.initialBreakable * 0.5
+    ) {
+      this.triggerPhase2();
+    }
+
+    if (!breakable.length && !bossAlive) {
       this.phase = 'clearing';
       this.clearTimer = 1.2;
       this.clearAnnounced = false;
+      this.slowmo = 0.8;
       this.score += 2000;
       if (this.levelLivesLost === 0) this.score += 1000;
     }
+  }
+
+  private triggerPhase2(): void {
+    this.phase2Triggered = true;
+    const spec = this.level.phase2!;
+    if (spec.armor) {
+      for (const brick of this.bricks) {
+        if (!brick.alive || brick.kind !== 'silver') continue;
+        brick.hp += 1;
+        brick.maxHp += 1;
+        brick.flash = 0.4;
+      }
+    }
+    if (spec.motion) {
+      for (const brick of this.bricks) {
+        if (!brick.alive || !spec.motion.rows.includes(brick.row)) continue;
+        brick.motion = spec.motion.amp;
+        brick.motionSpeed = spec.motion.speed;
+        brick.motionPhase = brick.row * 0.5;
+      }
+    }
+    this.shake = Math.max(this.shake, 0.3);
+    this.flash = Math.max(this.flash, 0.2);
+    this.addRing(W / 2, 260, 420, this.theme.accent, 5, 0.8);
+    this.emit({ type: 'phase2', label: spec.label });
+  }
+
+  private addRing(x: number, y: number, maxRadius: number, color: string, width = 3, life = 0.45): void {
+    this.rings.push({
+      x,
+      y,
+      radius: 8,
+      maxRadius,
+      life,
+      maxLife: life,
+      color,
+      width,
+    });
   }
 
   private spawnParticles(x: number, y: number, color: string, count: number): void {
@@ -1086,6 +1326,12 @@ export class Game {
   private updateEffects(dt: number): void {
     this.shake = Math.max(0, this.shake - dt * 2.4);
     this.flash = Math.max(0, this.flash - dt * 1.6);
+    for (let i = this.rings.length - 1; i >= 0; i -= 1) {
+      const ring = this.rings[i];
+      ring.life -= dt;
+      ring.radius += (ring.maxRadius - ring.radius) * Math.min(1, dt * 7);
+      if (ring.life <= 0) this.rings.splice(i, 1);
+    }
     for (let i = this.particles.length - 1; i >= 0; i -= 1) {
       const p = this.particles[i];
       p.life -= dt;
@@ -1131,6 +1377,9 @@ export class Game {
     maxCombo: number;
     bricksBroken: number;
     runTime: number;
+    inventory: PowerKind[];
+    overheat: boolean;
+    difficulty: Difficulty;
   } {
     return {
       score: this.score,
@@ -1149,11 +1398,14 @@ export class Game {
       maxCombo: this.maxCombo,
       bricksBroken: this.bricksBroken,
       runTime: this.runTime,
+      inventory: this.inventory,
+      overheat: this.overheat,
+      difficulty: this.difficulty,
     };
   }
 
   getStars(): number {
-    if (this.mode === 'endless') return 0;
+    if (this.mode !== 'campaign') return 0;
     if (this.levelLivesLost > 0) return 1;
     return this.time <= this.level.parTime ? 3 : 2;
   }
@@ -1180,6 +1432,10 @@ export class Game {
       bossHp: this.boss?.hp ?? null,
       balls: this.balls.length,
       stars: this.getStars(),
+      overheat: this.overheat,
+      inventory: this.inventory,
+      difficulty: this.difficulty,
+      mode2: this.mode,
     };
   }
 

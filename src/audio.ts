@@ -21,6 +21,7 @@ export class AudioEngine {
   private world = 0;
   private musicTimer = 0;
   private step = 0;
+  private intensity = 0;
   private ready = false;
 
   constructor(muted: boolean) {
@@ -106,6 +107,10 @@ export class AudioEngine {
     this.musicBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
   }
 
+  setIntensity(level: number): void {
+    this.intensity = clamp(level, 0, 2);
+  }
+
   setWorld(world: number): void {
     this.world = world;
     if (!this.ctx || !this.padFilter) return;
@@ -146,7 +151,7 @@ export class AudioEngine {
     if (!this.ctx || !this.musicActive || this.paused) return;
     this.musicTimer -= dt;
     if (this.musicTimer > 0) return;
-    this.musicTimer = 0.27;
+    this.musicTimer = this.intensity > 1 ? 0.19 : this.intensity > 0 ? 0.23 : 0.27;
     this.step += 1;
 
     const root = this.padRoot();
@@ -160,10 +165,48 @@ export class AudioEngine {
     if (this.step % 2 === 1) {
       this.noiseBurst(0.045, 0.0045, 'highpass', 5200, 3400, 1.4, undefined, 'music');
     }
+    if (this.intensity > 0) {
+      if (this.step % 2 === 0) {
+        this.tone(110, 42, 0.16, 'sine', 0.05 + this.intensity * 0.02, undefined, 'music');
+      }
+      if (this.step % 4 === 2) {
+        this.noiseBurst(0.1, 0.02 + this.intensity * 0.01, 'bandpass', 1900, 900, 0.8, undefined, 'music');
+      }
+    }
+    if (this.intensity > 1 && this.step % 2 === 1) {
+      this.noiseBurst(0.03, 0.012, 'highpass', 7000, 5200, 1.2, undefined, 'music');
+    }
   }
 
   playUi(): void {
     this.tone(440, 620, 0.07, 'triangle', 0.045);
+  }
+
+  playPerfect(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.tone(880, 1320, 0.1, 'sine', 0.05, now);
+    this.tone(1760, 2200, 0.07, 'triangle', 0.025, now + 0.02);
+  }
+
+  playPhase2(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.tone(160, 420, 0.5, 'sawtooth', 0.075, now);
+    this.tone(240, 640, 0.35, 'triangle', 0.05, now + 0.08);
+    this.noiseBurst(0.4, 0.09, 'bandpass', 400, 2400, 0.9, now);
+  }
+
+  playOverheat(active: boolean): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (active) {
+      [392, 523.25, 659.25, 880].forEach((freq, index) => {
+        this.tone(freq, freq * 1.02, 0.35, 'sawtooth', 0.045, now + index * 0.045);
+      });
+    } else {
+      this.tone(440, 196, 0.35, 'triangle', 0.04, now);
+    }
   }
 
   playLaunch(): void {

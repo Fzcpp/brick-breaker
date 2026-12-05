@@ -236,6 +236,58 @@ kbd {
 }
 .power-chip b { font-family: var(--font-mono); color: var(--muted); font-size: 9px; }
 
+.skill-bar {
+  position: absolute;
+  z-index: 11;
+  top: 100px;
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+.skill-slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: rgba(6, 12, 20, .82);
+  color: var(--text);
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: transform .14s ease, border-color .14s ease;
+}
+.skill-slot:hover { transform: translateY(-2px); border-color: var(--accent); }
+.skill-slot kbd {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 9px;
+}
+.skill-slot span { font-size: 17px; font-weight: 900; }
+.skill-slot.is-empty { opacity: .32; cursor: default; }
+.skill-slot.is-empty:hover { transform: none; border-color: var(--line-strong); }
+
+.overheat-badge {
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 122, 47, .5);
+  border-radius: 999px;
+  background: rgba(255, 122, 47, .12);
+  color: #ffb07a;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  animation: combo-pulse .5s ease-in-out infinite alternate;
+}
+
 /* ------------------------------------------------------------- banner / toast */
 
 .level-banner {
@@ -382,9 +434,46 @@ kbd {
 .title-progress strong { color: var(--accent); font-family: var(--font-mono); font-size: 12px; }
 .progress-note { margin-left: auto; color: var(--muted); font-size: 10px; }
 
+.achievement-line {
+  margin: 8px 0 0;
+  color: var(--dim);
+  font-size: 10px;
+}
+.achievement-line b { color: var(--accent); font-family: var(--font-mono); }
+.difficulty-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.difficulty-row > span { margin-right: 4px; color: var(--muted); font-size: 10px; letter-spacing: .1em; }
+.diff-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .02);
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+  transition: border-color .16s ease, color .16s ease, background .16s ease;
+}
+.diff-btn:hover { color: var(--text); border-color: var(--line-strong); }
+.diff-btn.is-active {
+  border-color: var(--accent);
+  background: rgba(255, 176, 58, .12);
+  color: var(--accent);
+  font-weight: 800;
+}
+.mode-daily .mode-glyph {
+  border-color: rgba(200, 255, 87, .4);
+  background: rgba(200, 255, 87, .08);
+  color: var(--lime);
+}
+
 .mode-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-top: 22px;
 }
@@ -664,6 +753,44 @@ kbd {
   background: var(--c);
   box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent);
 }
+.skill-note {
+  margin: 8px 0 0;
+  color: var(--dim);
+  font-size: 10px;
+}
+.leaderboard { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.leader-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.leader-row b { color: var(--accent-soft); font-family: var(--font-mono); }
+.leader-tabs { display: flex; gap: 8px; margin-bottom: 6px; }
+.leader-tabs button {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.leader-tabs button.is-active { border-color: var(--accent); color: var(--accent); }
+.achievement-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.achievement-chip {
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--dim);
+  font-size: 10px;
+}
+.achievement-chip.is-earned { border-color: rgba(200, 255, 87, .45); color: var(--lime); }
+
 .power-list i {
   top: 3px;
   width: 16px;

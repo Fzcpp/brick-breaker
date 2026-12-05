@@ -99,10 +99,11 @@ export const LEVELS: LevelDef[] = [
       '3.3.3.3.3.3.3',
       '2222222222222',
       '..SSS...SSS..',
-      '.............',
+      '..P.......P..',
       '..4.4...4.4..',
       '.44444.44444.',
     ],
+    phase2: { motion: { rows: [1, 4], amp: 12, speed: 0.7 }, label: '潮汐倒转' },
   },
   {
     id: 3,
@@ -115,11 +116,12 @@ export const LEVELS: LevelDef[] = [
     rows: [
       '....77777....',
       '...7777777...',
-      '..777X7X777..',
+      '..77TX7XT77..',
       '.77777777777.',
       '..SS.....SS..',
       '....V...V....',
     ],
+    phase2: { armor: true, label: '穹顶加压' },
   },
   {
     id: 4,
@@ -130,13 +132,14 @@ export const LEVELS: LevelDef[] = [
     speed: 1.04,
     hint: '护盾胶囊能救回一个球',
     rows: [
-      '......S......',
+      '......T......',
       '..S..SSS..S..',
       '.SS.SSSSS.SS.',
       'SSSSSSSSSSSSS',
       '..6..6.6..6..',
       '...6.6.6.6...',
     ],
+    phase2: { motion: { rows: [0, 2, 4], amp: 20, speed: 0.85 }, label: '晶簇共振' },
   },
   {
     id: 5,
@@ -151,8 +154,9 @@ export const LEVELS: LevelDef[] = [
       '.GG.5SSS5.GG.',
       '..GG5SXS5GG..',
       '...G55555G...',
-      '....V...V....',
+      '..P.V...V.P..',
     ],
+    phase2: { armor: true, label: '断层活化' },
   },
   {
     id: 6,
@@ -165,11 +169,12 @@ export const LEVELS: LevelDef[] = [
     rows: [
       '..6.......6..',
       '..6..XXX..6..',
-      '..6..SVS..6..',
+      '..6..TVS..6..',
       '..6..SSS..6..',
       '..6.......6..',
       '.666.....666.',
     ],
+    phase2: { motion: { rows: [1, 3], amp: 16, speed: 1 }, label: '回声加速' },
   },
   {
     id: 7,
@@ -180,6 +185,7 @@ export const LEVELS: LevelDef[] = [
     speed: 1.07,
     hint: '这一关的砖墙会左右移动',
     motion: { rows: [0, 4], amp: 18, speed: 0.8 },
+    phase2: { motion: { rows: [0, 2, 4], amp: 24, speed: 1.1 }, armor: true, label: '棱镜折射' },
     rows: [
       '..7.7.7.7.7..',
       '.77777777777.',
@@ -202,10 +208,11 @@ export const LEVELS: LevelDef[] = [
       'GG.........GG',
       'GG..5XX5..GG.',
       'GG.5555555.GG',
-      '...S.....S...',
+      '..P.S...S.P..',
       '..555555555..',
       '...S..V..S...',
     ],
+    phase2: { armor: true, label: '熔炉升温' },
   },
   {
     id: 9,
@@ -217,13 +224,14 @@ export const LEVELS: LevelDef[] = [
     hint: '火球会直接烧穿砖块',
     motion: { rows: [0, 4], amp: 16, speed: 0.9 },
     rows: [
-      '..888888888..',
+      '..888T88888..',
       '.8SSS888SSS8.',
       '..8X88888X8..',
       '..8SSS8SSS8..',
       '..888888888..',
       'S...........S',
     ],
+    phase2: { motion: { rows: [0, 2, 4], amp: 22, speed: 1.2 }, label: '熔岩喷发' },
   },
   {
     id: 10,
@@ -235,7 +243,7 @@ export const LEVELS: LevelDef[] = [
     hint: '连击越高，每一块砖的分越值钱',
     motion: { rows: [1, 5], amp: 12, speed: 1 },
     rows: [
-      '......8......',
+      '..P...8...P..',
       '....8.8.8....',
       '..8.88888.8..',
       '.8SSSXXXSSS8.',
@@ -243,6 +251,7 @@ export const LEVELS: LevelDef[] = [
       '....8.8.8....',
       '......V......',
     ],
+    phase2: { motion: { rows: [1, 3, 5], amp: 18, speed: 1.2 }, armor: true, label: '日冕爆发' },
   },
   {
     id: 11,
@@ -253,6 +262,7 @@ export const LEVELS: LevelDef[] = [
     speed: 1.12,
     hint: '躲开等离子球，击破棱镜核心',
     boss: true,
+    bossHp: 48,
     rows: [
       '.............',
       'G...........G',
@@ -297,6 +307,32 @@ export function worldOf(level: LevelDef): WorldTheme {
 export function generateEndlessWave(wave: number, seed: number): LevelDef {
   const rng = mulberry32(seed + wave * 7919);
   const world = Math.floor((wave - 1) / 3) % WORLD_THEMES.length;
+  const speed = 1 + Math.min(0.42, (wave - 1) * 0.022);
+  const name = `第 ${wave} 波`;
+
+  // 每五波是一场迷你核心战，给无尽模式一个节奏高点。
+  if (wave % 5 === 0) {
+    return {
+      id: -1,
+      world,
+      name: `${name} · 迷你核心`,
+      code: `WAVE ${wave}`,
+      parTime: 70,
+      speed,
+      hint: '迷你核心 · 击破后继续前进',
+      boss: true,
+      bossHp: 18 + wave * 2,
+      rows: [
+        '.............',
+        'G...........G',
+        'G...........G',
+        '.............',
+        '.............',
+        '.............',
+      ],
+    };
+  }
+
   const rowCount = Math.min(7, 4 + Math.floor(wave / 3));
   const pattern = Math.floor(rng() * 4);
   const rows: string[] = [];
@@ -321,47 +357,66 @@ export function generateEndlessWave(wave: number, seed: number): LevelDef {
         continue;
       }
       const roll = rng();
-      if (wave >= 2 && roll < 0.04) line += 'X';
-      else if (wave >= 3 && roll < 0.085) line += 'V';
-      else if (wave >= 2 && roll < 0.085 + Math.min(0.1, wave * 0.006)) line += 'S';
-      else if (wave >= 4 && edge && roll < 0.93) line += 'G';
+      if (wave >= 3 && roll < 0.045) line += 'P';
+      else if (wave >= 3 && roll < 0.09) line += 'T';
+      else if (wave >= 2 && roll < 0.13) line += 'X';
+      else if (wave >= 3 && roll < 0.18) line += 'V';
+      else if (wave >= 2 && roll < 0.18 + Math.min(0.1, wave * 0.006)) line += 'S';
+      else if (wave >= 4 && edge && roll < 0.94) line += 'G';
       else line += String(2 + Math.floor(rng() * 7));
     }
     rows.push(line);
   }
 
-  // 每波至少留一个神秘砖，保证有稳定的补给来源。
+  // 神秘砖保证补给；传送门必须成对出现。
   if (rng() < 0.72) {
     for (let attempt = 0; attempt < 24; attempt += 1) {
       const row = Math.floor(rng() * rows.length);
       const col = Math.floor(rng() * COLS);
-      if (rows[row]?.[col] !== '.') {
+      if (rows[row]?.[col] && rows[row]![col] !== '.' && rows[row]![col] !== 'P') {
         rows[row] = `${rows[row]!.slice(0, col)}M${rows[row]!.slice(col + 1)}`;
         break;
       }
     }
   }
 
-  const motionChance = wave >= 4 && rng() < 0.62;
-  const motionRows = motionChance
-    ? [Math.floor(rng() * rowCount), Math.floor(rng() * rowCount)]
-    : [];
+  const cells: Array<[number, number]> = [];
+  for (let row = 0; row < rows.length; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      const ch = rows[row]![col];
+      if (ch && ch !== '.' && ch !== 'P') cells.push([row, col]);
+    }
+  }
+  if (cells.length >= 2) {
+    for (const [row, col] of [cells[0]!, cells[Math.floor(cells.length / 2)]!]) {
+      rows[row] = `${rows[row]!.slice(0, col)}P${rows[row]!.slice(col + 1)}`;
+    }
+  }
+
+  const theme = wave % 3;
+  const phase2 = theme === 1
+    ? {
+      motion: {
+        rows: [0, rowCount - 1],
+        amp: 12 + Math.min(20, wave),
+        speed: 0.8 + Math.min(0.5, wave * 0.02),
+      },
+      label: '重力扰动',
+    }
+    : theme === 2
+      ? { armor: true, label: '核心过载' }
+      : undefined;
 
   return {
     id: -1,
     world,
-    name: `第 ${wave} 波`,
+    name,
     code: `WAVE ${wave}`,
     parTime: 55 + rowCount * 4,
-    speed: 1 + Math.min(0.4, (wave - 1) * 0.022),
+    speed,
     hint: ENDLESS_NAMES[(wave - 1) % ENDLESS_NAMES.length],
-    motion: motionChance
-      ? {
-        rows: [...new Set(motionRows)],
-        amp: 10 + Math.min(22, wave),
-        speed: 0.6 + Math.min(0.5, wave * 0.02),
-      }
-      : undefined,
+    phase2,
+    motion: phase2?.motion,
     rows,
   };
 }

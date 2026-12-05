@@ -3,7 +3,7 @@ import { LEVELS, WORLD_THEMES } from './levels';
 import { renderAttract, renderGame } from './visuals';
 import { AudioEngine } from './audio';
 import { clamp, formatScore, formatTime, readStorage, writeStorage } from './util';
-import type { BrickKind, PowerKind, WorldTheme } from './types';
+import type { BrickKind, Difficulty, PowerKind, ScoreEntry, WorldTheme } from './types';
 
 const SAVE_KEY = 'lowpoly-brick-breaker-v1';
 
@@ -13,8 +13,12 @@ interface SaveData {
   bestLevels: number[];
   bestEndless: number;
   bestEndlessWave: number;
+  bestDaily: number;
   muted: boolean;
   seenHelp: boolean;
+  difficulty: Difficulty;
+  achievements: string[];
+  scores: { campaign: ScoreEntry[]; endless: ScoreEntry[]; daily: ScoreEntry[] };
 }
 
 const DEFAULT_SAVE: SaveData = {
@@ -23,9 +27,42 @@ const DEFAULT_SAVE: SaveData = {
   bestLevels: [],
   bestEndless: 0,
   bestEndlessWave: 1,
+  bestDaily: 0,
   muted: false,
   seenHelp: false,
+  difficulty: 'normal',
+  achievements: [],
+  scores: { campaign: [], endless: [], daily: [] },
 };
+
+const ACHIEVEMENTS: Array<{ id: string; name: string; test: (ctx: AchieveContext) => boolean }> = [
+  { id: 'first-clear', name: '首战告捷', test: (c) => c.cleared },
+  { id: 'perfect', name: '精准控球', test: (c) => c.perfects >= 10 },
+  { id: 'combo-6', name: '连击新手', test: (c) => c.maxCombo >= 6 },
+  { id: 'combo-15', name: '连击大师', test: (c) => c.maxCombo >= 15 },
+  { id: 'overheat', name: '过热状态', test: (c) => c.overheated },
+  { id: 'three-star', name: '完美通关', test: (c) => c.stars >= 3 },
+  { id: 'deathless', name: '一命通关', test: (c) => c.deathless },
+  { id: 'portal', name: '时空穿梭', test: (c) => c.portals >= 5 },
+  { id: 'bomb-chain', name: '连锁爆破', test: (c) => c.bombs >= 5 },
+  { id: 'boss', name: '核心击破', test: (c) => c.bossKilled },
+  { id: 'wave-10', name: '无尽十波', test: (c) => c.wave >= 10 },
+  { id: 'daily', name: '每日挑战', test: (c) => c.daily },
+];
+
+interface AchieveContext {
+  cleared: boolean;
+  perfects: number;
+  maxCombo: number;
+  overheated: boolean;
+  stars: number;
+  deathless: boolean;
+  portals: number;
+  bombs: number;
+  bossKilled: boolean;
+  wave: number;
+  daily: boolean;
+}
 
 const save: SaveData = { ...DEFAULT_SAVE, ...readStorage(SAVE_KEY, DEFAULT_SAVE) };
 const audio = new AudioEngine(Boolean(save.muted));
@@ -72,6 +109,40 @@ const keys = new Set<string>();
 let fireHeld = false;
 let last = performance.now();
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let difficulty: Difficulty = save.difficulty;
+let leaderTab: 'campaign' | 'endless' | 'daily' = 'campaign';
+const session = { perfects: 0, portals: 0, bombs: 0, overheated: false, bossKilled: false };
+
+function resetSession(): void {
+  session.perfects = 0;
+  session.portals = 0;
+  session.bombs = 0;
+  session.overheated = false;
+  session.bossKilled = false;
+}
+
+function dailySeed(): number {
+  const now = new Date();
+  return now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+}
+
+function checkAchievements(context: AchieveContext): void {
+  for (const entry of ACHIEVEMENTS) {
+    if (save.achievements.includes(entry.id)) continue;
+    if (!entry.test(context)) continue;
+    save.achievements.push(entry.id);
+    showToast(`成就解锁：${entry.name}`);
+    audio.playExtraLife();
+  }
+  persist();
+}
+
+function recordScore(kind: 'campaign' | 'endless' | 'daily', stage: number): void {
+  const list = save.scores[kind] ?? [];
+  list.push({ score: game.score, stage, date: new Date().toISOString().slice(0, 10) });
+  list.sort((a, b) => b.score - a.score);
+  save.scores[kind] = list.slice(0, 5);
+}
 
 function showScreen(name: ScreenName): void {
   currentScreen = name;
@@ -93,6 +164,8 @@ function showHud(visible: boolean): void {
   if (!visible) {
     const powerups = $('#powerup-bar') as HTMLElement | null;
     if (powerups) powerups.hidden = true;
+    const skills = $('#skill-bar') as HTMLElement | null;
+    if (skills) skills.hidden = true;
   }
 }
 
@@ -264,6 +337,32 @@ function updateHud(): void {
     }
   }
 
+  const overheat = $('#overheat-badge') as HTMLElement | null;
+  if (overheat) overheat.hidden = !hud.overheat;
+
+  const skillBar = $('#skill-bar') as HTMLElement | null;
+  if (skillBar) {
+    const signature = hud.inventory.join('|');
+    if (skillBar.dataset.signature !== signature) {
+      skillBar.dataset.signature = signature;
+      const slots = skillBar.querySelectorAll<HTMLButtonElement>('.skill-slot');
+      slots.forEach((slot, index) => {
+        const kind = hud.inventory[index];
+        const label = slot.querySelector('span');
+        slot.classList.toggle('is-empty', !kind);
+        slot.disabled = !kind;
+        if (label) {
+          label.textContent = kind ? POWER_INFO[kind]?.glyph ?? '?' : '·';
+        }
+        if (kind) slot.style.setProperty('--c', POWER_INFO[kind]?.color ?? '#fff');
+        slot.setAttribute('aria-label', kind ? `${POWER_INFO[kind]?.label ?? '技能'}，按 ${index + 1} 释放` : '空技能槽');
+      });
+      skillBar.hidden = hud.inventory.length === 0;
+    }
+  }
+
+  audio.setIntensity(hud.bossHp != null ? 2 : hud.overheat ? 2 : hud.combo >= 4 ? 1 : 0);
+
   const pauseScore = $('#pause-score');
   if (pauseScore) pauseScore.textContent = formatScore(hud.score);
 }
@@ -301,6 +400,68 @@ function updateTitle(): void {
   }
   const endlessBest = $('#title-endless-best');
   if (endlessBest) endlessBest.textContent = formatScore(save.bestEndless);
+  const dailyBest = $('#title-daily-best');
+  if (dailyBest) dailyBest.textContent = formatScore(save.bestDaily);
+  const achievements = $('#title-achievements');
+  if (achievements) achievements.textContent = `${save.achievements.length} / ${ACHIEVEMENTS.length}`;
+
+  document.querySelectorAll<HTMLButtonElement>('.diff-btn').forEach((button) => {
+    const active = button.dataset.difficulty === difficulty;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function renderLeaderboard(): void {
+  const box = $('#help-leaderboard');
+  if (!box) return;
+  box.innerHTML = '';
+  const tabs = document.createElement('div');
+  tabs.className = 'leader-tabs';
+  const tabsDef: Array<[typeof leaderTab, string]> = [
+    ['campaign', '闯关'],
+    ['endless', '无尽'],
+    ['daily', '每日'],
+  ];
+  for (const [key, label] of tabsDef) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.textContent = label;
+    tab.classList.toggle('is-active', leaderTab === key);
+    tab.addEventListener('click', () => {
+      leaderTab = key;
+      renderLeaderboard();
+    });
+    tabs.append(tab);
+  }
+  box.append(tabs);
+  const list = save.scores[leaderTab] ?? [];
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.className = 'leader-row';
+    empty.innerHTML = '<span>还没有记录</span><b>—</b>';
+    box.append(empty);
+    return;
+  }
+  list.forEach((entry, index) => {
+    const row = document.createElement('div');
+    row.className = 'leader-row';
+    row.innerHTML = `<span>${String(index + 1).padStart(2, '0')} · ${leaderTab === 'campaign' ? `第 ${entry.stage + 1} 关` : `第 ${entry.stage} 波`}</span><b>${formatScore(entry.score)}</b>`;
+    box.append(row);
+  });
+}
+
+function renderAchievements(): void {
+  const box = $('#help-achievements');
+  if (!box) return;
+  box.innerHTML = '';
+  for (const entry of ACHIEVEMENTS) {
+    const chip = document.createElement('span');
+    chip.className = 'achievement-chip';
+    if (save.achievements.includes(entry.id)) chip.classList.add('is-earned');
+    chip.textContent = save.achievements.includes(entry.id) ? entry.name : '未解锁';
+    box.append(chip);
+  }
 }
 
 function persist(): void {
@@ -365,7 +526,8 @@ function buildLevelSelect(): void {
 }
 
 function startCampaign(index: number): void {
-  game.startCampaign(index);
+  resetSession();
+  game.startCampaign(index, difficulty);
   game.setPaused(false);
   gameStarted = true;
   hideScreens();
@@ -382,12 +544,30 @@ function startCampaign(index: number): void {
 }
 
 function startEndless(): void {
-  game.startEndless();
+  resetSession();
+  game.startEndless(20261205, difficulty);
   game.setPaused(false);
   gameStarted = true;
   hideScreens();
   showHud(true);
   showBanner('无尽回廊 · ENDLESS', `第 ${game.wave} 波`);
+  audio.ensure().then(() => {
+    audio.setWorld(game.level.world);
+    audio.startMusic(game.level.world);
+  });
+  audio.setPaused(false);
+  updateHud();
+  canvas.focus();
+}
+
+function startDaily(): void {
+  resetSession();
+  game.startDaily(dailySeed(), difficulty);
+  game.setPaused(false);
+  gameStarted = true;
+  hideScreens();
+  showHud(true);
+  showBanner('每日挑战 · DAILY', `${new Date().toISOString().slice(0, 10)} 固定种子`);
   audio.ensure().then(() => {
     audio.setWorld(game.level.world);
     audio.startMusic(game.level.world);
@@ -431,10 +611,27 @@ function onLevelClear(): void {
     save.bestLevels[index] = Math.max(oldBest, levelScore);
     save.stars[index] = Math.max(save.stars[index] ?? 0, stars);
     save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length - 1, index + 1));
-  } else {
+  } else if (game.mode === 'endless') {
     save.bestEndless = Math.max(save.bestEndless, game.score);
     save.bestEndlessWave = Math.max(save.bestEndlessWave, game.wave);
+  } else {
+    save.bestDaily = Math.max(save.bestDaily, game.score);
   }
+  const scoreKind = game.mode === 'campaign' ? 'campaign' : game.mode === 'daily' ? 'daily' : 'endless';
+  recordScore(scoreKind, game.mode === 'campaign' ? index : game.wave);
+  checkAchievements({
+    cleared: game.mode === 'campaign',
+    perfects: session.perfects,
+    maxCombo: game.maxCombo,
+    overheated: session.overheated,
+    stars,
+    deathless: game.levelLivesLost === 0,
+    portals: session.portals,
+    bombs: session.bombs,
+    bossKilled: session.bossKilled,
+    wave: game.wave,
+    daily: game.mode === 'daily',
+  });
   persist();
   audio.playLevelClear();
 
@@ -490,8 +687,25 @@ function onGameOver(): void {
   if (game.mode === 'endless') {
     save.bestEndless = Math.max(save.bestEndless, game.score);
     save.bestEndlessWave = Math.max(save.bestEndlessWave, game.wave);
-    persist();
+  } else if (game.mode === 'daily') {
+    save.bestDaily = Math.max(save.bestDaily, game.score);
   }
+  const scoreKind = game.mode === 'campaign' ? 'campaign' : game.mode === 'daily' ? 'daily' : 'endless';
+  recordScore(scoreKind, game.mode === 'campaign' ? game.levelIndex : game.wave);
+  checkAchievements({
+    cleared: false,
+    perfects: session.perfects,
+    maxCombo: game.maxCombo,
+    overheated: session.overheated,
+    stars: 0,
+    deathless: false,
+    portals: session.portals,
+    bombs: session.bombs,
+    bossKilled: session.bossKilled,
+    wave: game.wave,
+    daily: game.mode === 'daily',
+  });
+  persist();
   audio.playGameOver();
 
   const screen = screens.over;
@@ -523,6 +737,19 @@ function onVictory(): void {
   save.unlocked = LEVELS.length - 1;
   save.stars[LEVELS.length - 1] = Math.max(3, save.stars[LEVELS.length - 1] ?? 0);
   save.bestLevels[LEVELS.length - 1] = Math.max(save.bestLevels[LEVELS.length - 1] ?? 0, game.score);
+  checkAchievements({
+    cleared: true,
+    perfects: session.perfects,
+    maxCombo: game.maxCombo,
+    overheated: session.overheated,
+    stars: 3,
+    deathless: game.levelLivesLost === 0,
+    portals: session.portals,
+    bombs: session.bombs,
+    bossKilled: true,
+    wave: game.wave,
+    daily: false,
+  });
   persist();
   audio.playVictory();
 
@@ -552,6 +779,7 @@ function handleGameEvent(event: { type: string; [key: string]: unknown }): void 
       audio.playBrick(Number(event.combo ?? 0), Number(event.hp ?? 0), event.kind as BrickKind);
       break;
     case 'destroy':
+      if (event.kind === 'bomb') session.bombs += 1;
       audio.playDestroy(event.kind as BrickKind, Number(event.combo ?? 0));
       break;
     case 'launch':
@@ -567,6 +795,7 @@ function handleGameEvent(event: { type: string; [key: string]: unknown }): void 
       audio.playBossHit();
       break;
     case 'bossDie':
+      session.bossKilled = true;
       audio.playBossDie();
       break;
     case 'orb':
@@ -587,6 +816,35 @@ function handleGameEvent(event: { type: string; [key: string]: unknown }): void 
       audio.playExtraLife();
       showToast('额外生命 +1');
       break;
+    case 'perfect':
+      session.perfects += 1;
+      audio.playPerfect();
+      break;
+    case 'portal':
+      session.portals += 1;
+      audio.playUi();
+      break;
+    case 'overheat': {
+      const active = Boolean(event.active);
+      session.overheated = session.overheated || active;
+      audio.playOverheat(active);
+      showToast(active ? '过热！双倍得分' : '连击中断');
+      break;
+    }
+    case 'phase2':
+      audio.playPhase2();
+      showBanner('关卡变化', String(event.label ?? '第二阶段'));
+      break;
+    case 'bossPhase':
+      audio.playBossPhase();
+      showToast(`核心进入第 ${Number(event.phase) + 1} 阶段`);
+      break;
+    case 'stored': {
+      const kind = event.kind as PowerKind;
+      audio.playUi();
+      showToast(`${POWER_INFO[kind]?.label ?? '胶囊'} 已存入技能槽`);
+      break;
+    }
     case 'loseLife':
       audio.playLoseLife();
       showToast(Number(event.lives) > 0 ? `还剩 ${event.lives} 条命` : '最后一条命也漏掉了');
@@ -626,6 +884,7 @@ function nextStage(): void {
 }
 
 function restartGame(): void {
+  resetSession();
   game.restart();
   game.setPaused(false);
   gameStarted = true;
@@ -677,6 +936,8 @@ function openHelp(returnTo: ScreenName): void {
     game.setPaused(true);
     audio.setPaused(true);
   }
+  renderLeaderboard();
+  renderAchievements();
   showScreen('help');
 }
 
@@ -719,6 +980,29 @@ $('#btn-campaign')?.addEventListener('click', () => {
 $('#btn-endless')?.addEventListener('click', () => {
   audio.playUi();
   startEndless();
+});
+$('#btn-daily')?.addEventListener('click', () => {
+  audio.playUi();
+  startDaily();
+});
+document.querySelectorAll<HTMLButtonElement>('.diff-btn').forEach((button) => {
+  button.addEventListener('click', () => {
+    const chosen = button.dataset.difficulty as Difficulty | undefined;
+    if (!chosen) return;
+    difficulty = chosen;
+    save.difficulty = difficulty;
+    persist();
+    updateTitle();
+    audio.playUi();
+  });
+});
+document.querySelectorAll<HTMLButtonElement>('.skill-slot').forEach((slot) => {
+  slot.addEventListener('click', () => {
+    if (!gameStarted || currentScreen !== null) return;
+    const index = Number(slot.dataset.slot ?? '0');
+    game.useSlot(index);
+    updateHud();
+  });
 });
 $('#btn-help')?.addEventListener('click', () => openHelp('title'));
 $('#btn-level-help')?.addEventListener('click', () => openHelp('level'));
@@ -792,6 +1076,12 @@ window.addEventListener('keydown', (event) => {
   }
 
   if (!gameStarted) return;
+  if (currentScreen === null && (key === '1' || key === '2' || key === '3')) {
+    event.preventDefault();
+    game.useSlot(Number(key) - 1);
+    updateHud();
+    return;
+  }
   if (event.code === 'ArrowLeft' || key === 'a' || key === 'A') {
     event.preventDefault();
     keys.add('left');
@@ -849,6 +1139,8 @@ document.addEventListener('visibilitychange', () => {
 resize();
 updateSoundUi();
 updateTitle();
+renderLeaderboard();
+renderAchievements();
 showScreen('title');
 requestAnimationFrame(loop);
 
@@ -861,6 +1153,7 @@ if (window.parent !== window) {
   audio,
   startCampaign,
   startEndless,
+  startDaily,
   startLevelSelect,
   restartGame,
   nextStage,

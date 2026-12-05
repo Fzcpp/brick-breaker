@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#05080f">
 <title>打砖块 · BRICK BREAKER LOWPOLY</title>
 <meta name="description" content="打砖块复刻版：低多边形霓虹打砖块。12 关三世界、胶囊强化、连击爆分与棱镜核心首领战，附带无尽模式。">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 
@@ -34,6 +34,7 @@
     </div>
 
     <div class="hud-right">
+      <div class="overheat-badge" id="overheat-badge" hidden>过热 · 双倍得分</div>
       <div class="hud-combo" id="hud-combo" hidden>连击 ×<b id="hud-combo-n">2</b></div>
       <div class="hud-lives" id="hud-lives" aria-label="剩余生命"></div>
       <button class="hud-icon" id="btn-mute" type="button" title="音效开关" aria-label="音效开关" aria-pressed="true">
@@ -52,6 +53,12 @@
   </header>
 
   <div class="powerup-bar" id="powerup-bar" hidden aria-live="polite"></div>
+
+  <div class="skill-bar" id="skill-bar" hidden aria-label="主动技能槽">
+    <button class="skill-slot" type="button" data-slot="0"><kbd>1</kbd><span></span></button>
+    <button class="skill-slot" type="button" data-slot="1"><kbd>2</kbd><span></span></button>
+    <button class="skill-slot" type="button" data-slot="2"><kbd>3</kbd><span></span></button>
+  </div>
 
   <div class="level-banner" id="level-banner" hidden aria-live="polite">
     <small id="banner-world">世界一 · 霓虹港</small>
@@ -80,6 +87,15 @@
         <span class="progress-note" id="title-campaign-note">从第一关开始</span>
       </div>
 
+      <p class="achievement-line">成就 <b id="title-achievements">0 / 12</b> · 按 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 主动释放胶囊</p>
+
+      <div class="difficulty-row" role="group" aria-label="选择难度">
+        <span>难度</span>
+        <button class="diff-btn" type="button" data-difficulty="casual">休闲 · 5 命</button>
+        <button class="diff-btn is-active" type="button" data-difficulty="normal">标准 · 3 命</button>
+        <button class="diff-btn" type="button" data-difficulty="hard">硬核 · 2 命</button>
+      </div>
+
       <div class="mode-grid" role="group" aria-label="选择游戏模式">
         <button class="mode-card mode-campaign" id="btn-campaign" type="button">
           <span class="mode-glyph">闯</span>
@@ -98,11 +114,21 @@
           <span class="mode-best">最高 <b id="title-endless-best">0</b></span>
           <span class="mode-mark" aria-hidden="true"></span>
         </button>
+        <button class="mode-card mode-daily" id="btn-daily" type="button">
+          <span class="mode-glyph">日</span>
+          <span class="mode-copy">
+            <b>每日</b>
+            <small>固定种子 · 每天同题</small>
+          </span>
+          <span class="mode-best">最高 <b id="title-daily-best">0</b></span>
+          <span class="mode-mark" aria-hidden="true"></span>
+        </button>
       </div>
 
       <ul class="controls" aria-label="操作说明">
         <li><span class="ctrl-icon">◉</span>鼠标 / 手指移动挡板</li>
         <li><span class="ctrl-icon">↥</span>空格 / 点击发球或激光</li>
+        <li><span class="ctrl-icon">123</span>释放技能槽中的胶囊</li>
         <li><span class="ctrl-icon">⏸</span>P / Esc 暂停</li>
       </ul>
 
@@ -164,6 +190,8 @@
             <li><i style="--c:#ff6b6b"></i><b>爆炸砖</b> 炸开周围八格，能连锁。</li>
             <li><i style="--c:#a78bfa"></i><b>分裂砖</b> 碎掉时多放出两个球。</li>
             <li><i style="--c:#f4c95d"></i><b>神秘砖</b> 必定掉落一个胶囊。</li>
+            <li><i style="--c:#61f3ff"></i><b>传送门</b> 成对出现，球进此出彼。</li>
+            <li><i style="--c:#ff8c42"></i><b>限时砖</b> 九秒后变成装甲砖。</li>
           </ul>
         </article>
         <article class="help-card">
@@ -178,6 +206,12 @@
             <li><i style="--c:#61f3ff">盾</i><b>护盾</b> 抵消一次漏球，最多三层。</li>
             <li><i style="--c:#ffe066">命</i><b>生命</b> 立刻加一条命，最多五条。</li>
           </ul>
+          <p class="skill-note">胶囊会存入下方技能槽，按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 自行决定何时释放。</p>
+        </article>
+        <article class="help-card">
+          <h3>记录与成就</h3>
+          <div class="leaderboard" id="help-leaderboard"></div>
+          <div class="achievement-list" id="help-achievements"></div>
         </article>
       </div>
 
@@ -298,6 +332,6 @@
   </section>
 </div>
 
-<script type="module" src="game.js?v=2"></script>
+<script type="module" src="game.js?v=3"></script>
 </body>
 </html>

@@ -1,8 +1,10 @@
-export type Mode = 'campaign' | 'endless';
+export type Mode = 'campaign' | 'endless' | 'daily';
 
 export type Phase = 'ready' | 'playing' | 'clearing' | 'dying' | 'clear' | 'over' | 'victory';
 
-export type BrickKind = 'basic' | 'silver' | 'gold' | 'bomb' | 'split' | 'mystery';
+export type Difficulty = 'casual' | 'normal' | 'hard';
+
+export type BrickKind = 'basic' | 'silver' | 'gold' | 'bomb' | 'split' | 'mystery' | 'portal' | 'timed';
 
 export type PowerKind =
   | 'expand'
@@ -45,7 +47,10 @@ export interface LevelDef {
   speed: number;
   hint?: string;
   motion?: MotionSpec;
+  phase2?: { motion?: MotionSpec; armor?: boolean; label: string };
   boss?: boolean;
+  bossHp?: number;
+  seed?: number;
 }
 
 export interface Brick {
@@ -68,6 +73,8 @@ export interface Brick {
   motionSpeed: number;
   motionPhase: number;
   seed: number;
+  timer: number;
+  portal: number;
 }
 
 export interface Ball {
@@ -81,6 +88,8 @@ export interface Ball {
   stuckOffset: number;
   autoLaunch: number;
   trail: Array<{ x: number; y: number }>;
+  perfect: number;
+  portalCooldown: number;
 }
 
 export interface Capsule {
@@ -121,6 +130,8 @@ export interface Boss {
   fireTimer: number;
   flash: number;
   hitDrop: number;
+  telegraph: number;
+  phaseFlash: number;
   alive: boolean;
 }
 
@@ -188,6 +199,9 @@ export interface HudSnapshot {
   boss: boolean;
   bossHp: number;
   bossMaxHp: number;
+  inventory: PowerKind[];
+  overheat: boolean;
+  difficulty: Difficulty;
 }
 
 export interface RunSummary {
@@ -221,13 +235,24 @@ export type GameEvent =
   | { type: 'orb'; destroyed: boolean }
   | { type: 'shield' }
   | { type: 'powerup'; kind: PowerKind; label: string }
+  | { type: 'stored'; kind: PowerKind }
   | { type: 'drop'; kind: PowerKind; label: string }
   | { type: 'loseLife'; lives: number }
   | { type: 'extraLife' }
   | { type: 'combo'; combo: number }
+  | { type: 'perfect'; x: number; y: number }
+  | { type: 'overheat'; active: boolean }
+  | { type: 'phase2'; label: string }
+  | { type: 'bossPhase'; phase: number }
   | { type: 'levelClear'; summary: RunSummary }
   | { type: 'gameOver'; summary: RunSummary }
   | { type: 'victory'; summary: RunSummary };
+
+export interface ScoreEntry {
+  score: number;
+  stage: number;
+  date: string;
+}
 
 export interface SavedGame {
   unlocked: number;
@@ -235,6 +260,14 @@ export interface SavedGame {
   bestLevels: number[];
   bestEndless: number;
   bestEndlessWave: number;
+  bestDaily: number;
   muted: boolean;
   seenHelp: boolean;
+  difficulty: Difficulty;
+  achievements: string[];
+  scores: {
+    campaign: ScoreEntry[];
+    endless: ScoreEntry[];
+    daily: ScoreEntry[];
+  };
 }
