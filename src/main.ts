@@ -835,6 +835,9 @@ function handleGameEvent(event: { type: string; [key: string]: unknown }): void 
       session.portals += 1;
       audio.playUi();
       break;
+    case 'combo':
+      audio.playCombo(Number(event.combo ?? 0));
+      break;
     case 'overheat': {
       const active = Boolean(event.active);
       session.overheated = session.overheated || active;

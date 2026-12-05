@@ -53,6 +53,7 @@ export type GameEvent =
   | { type: 'overheat'; active: boolean }
   | { type: 'phase2'; label: string }
   | { type: 'bossPhase'; phase: number }
+  | { type: 'combo'; combo: number }
   | { type: 'levelClear' }
   | { type: 'gameOver' }
   | { type: 'victory' };
@@ -143,6 +144,7 @@ export class Game {
   hitStop = 0;
   slowmo = 0;
   danger = 0;
+  paddleFlash = 0;
   rings: Ring[] = [];
   phase2Triggered = false;
   initialBreakable = 0;
@@ -279,6 +281,7 @@ export class Game {
     this.hitStop = 0;
     this.slowmo = 0;
     this.danger = 0;
+    this.paddleFlash = 0;
     this.phase2Triggered = false;
     this.paddle.x = W / 2;
     this.paddle.targetX = W / 2;
@@ -723,6 +726,9 @@ export class Game {
       ball.autoLaunch = 2.6;
       ball.trail.length = 0;
     }
+    this.paddleFlash = 0.22;
+    this.shake = Math.max(this.shake, perfect ? 0.14 : 0.06);
+    this.spawnParticles(ball.x, p.y - 2, perfect ? '#ffe066' : this.theme.accent, perfect ? 10 : 5, 'spark', 220);
     if (perfect) {
       ball.perfect = 0.5;
       this.score += 30;
@@ -872,14 +878,16 @@ export class Game {
 
   private damageBrick(brick: Brick, amount: number): void {
     if (brick.kind === 'gold' || brick.kind === 'portal') {
-      this.spawnParticles(brick.x + brick.w / 2, brick.y + brick.h / 2, '#ffd166', 4);
+      this.spawnParticles(brick.x + brick.w / 2, brick.y + brick.h / 2, '#ffd166', 5, 'spark', 190);
       return;
     }
     brick.hp -= amount;
     brick.flash = 0.18;
     this.emit({ type: 'brick', kind: brick.kind, combo: this.combo, hp: brick.hp });
     if (brick.hp > 0) {
-      this.spawnParticles(brick.x + brick.w / 2, brick.y + brick.h / 2, '#9de8ff', 3);
+      this.spawnParticles(brick.x + brick.w / 2, brick.y + brick.h / 2, '#d7f7ff', 5, 'spark', 210);
+      this.addRing(brick.x + brick.w / 2, brick.y + brick.h / 2, 38, '#d7f7ff', 2, 0.24);
+      this.shake = Math.max(this.shake, 0.035);
       return;
     }
 
@@ -888,6 +896,9 @@ export class Game {
     this.combo += 1;
     this.comboTimer = 5.5;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
+    if (this.combo >= 5 && this.combo % 5 === 0) {
+      this.emit({ type: 'combo', combo: this.combo });
+    }
     if (this.combo >= 6 && !this.overheat) {
       this.overheat = true;
       this.flash = Math.max(this.flash, 0.16);
@@ -912,7 +923,22 @@ export class Game {
       maxLife: 0.8,
       vy: -46,
     });
-    this.spawnParticles(brick.x + brick.w / 2, brick.y + brick.h / 2, '#7cf6ff', 10);
+    const burstColor = brick.kind === 'silver'
+      ? '#e2f7ff'
+      : brick.kind === 'bomb'
+        ? '#ffb03a'
+        : brick.kind === 'split'
+          ? '#e0c8ff'
+          : brick.kind === 'timed'
+            ? '#ffb38a'
+            : '#9df7ff';
+    const cx = brick.x + brick.w / 2;
+    const cy = brick.y + brick.h / 2;
+    this.spawnParticles(cx, cy, burstColor, 12, 'shard', 240);
+    this.spawnParticles(cx, cy, '#ffffff', 7, 'spark', 260);
+    this.addRing(cx, cy, 54 + Math.min(24, this.combo * 2), burstColor, 2, 0.3);
+    this.shake = Math.max(this.shake, 0.06 + Math.min(this.combo, 10) * 0.008);
+    this.hitStop = Math.max(this.hitStop, 0.012);
     this.emit({ type: 'destroy', kind: brick.kind, points });
 
     if (brick.kind === 'bomb') this.explodeBrick(brick);
@@ -927,6 +953,8 @@ export class Game {
     this.flash = Math.max(this.flash, 0.12);
     this.hitStop = Math.max(this.hitStop, 0.055);
     this.addRing(source.x + source.w / 2, source.y + source.h / 2, 190, '#ffb03a', 5, 0.55);
+    this.spawnParticles(source.x + source.w / 2, source.y + source.h / 2, '#ffcf7a', 18, 'shard', 320);
+    this.spawnParticles(source.x + source.w / 2, source.y + source.h / 2, '#ffffff', 14, 'spark', 380);
     for (const brick of this.bricks) {
       if (!brick.alive || brick === source || brick.kind === 'gold') continue;
       const dx = brick.x + brick.w / 2 - (source.x + source.w / 2);
@@ -1335,24 +1363,34 @@ export class Game {
     });
   }
 
-  private spawnParticles(x: number, y: number, color: string, count: number): void {
+  private spawnParticles(
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    kind: Particle['kind'] = 'spark',
+    speed = 160,
+  ): void {
     if (this.particles.length > 420) {
       this.particles.splice(0, this.particles.length - 420);
     }
     for (let i = 0; i < count; i += 1) {
+      const shard = kind === 'shard';
+      const spark = kind === 'spark';
+      const life = shard ? rand(0.45, 0.95) : spark ? rand(0.2, 0.55) : rand(0.3, 0.7);
       this.particles.push({
         x,
         y,
-        vx: rand(-160, 160),
-        vy: rand(-180, 80),
-        size: rand(2, 5),
+        vx: rand(-speed, speed),
+        vy: shard ? rand(-speed * 1.25, -speed * 0.15) : rand(-speed * 0.9, speed * 0.35),
+        size: shard ? rand(3, 7) : spark ? rand(1.4, 3.2) : rand(2.5, 5),
         rot: rand(0, Math.PI),
-        vr: rand(-6, 6),
-        gravity: 420,
-        life: rand(0.35, 0.8),
-        maxLife: 0.8,
+        vr: shard ? rand(-9, 9) : rand(-4, 4),
+        gravity: shard ? 620 : spark ? 240 : 120,
+        life,
+        maxLife: life,
         color,
-        kind: 'spark',
+        kind,
       });
     }
   }
@@ -1360,6 +1398,7 @@ export class Game {
   private updateEffects(dt: number): void {
     this.shake = Math.max(0, this.shake - dt * 2.4);
     this.flash = Math.max(0, this.flash - dt * 1.6);
+    this.paddleFlash = Math.max(0, this.paddleFlash - dt * 4.5);
     for (let i = this.rings.length - 1; i >= 0; i -= 1) {
       const ring = this.rings[i];
       ring.life -= dt;
