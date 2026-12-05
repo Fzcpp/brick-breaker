@@ -142,6 +142,7 @@ export class Game {
   overheat = false;
   hitStop = 0;
   slowmo = 0;
+  danger = 0;
   rings: Ring[] = [];
   phase2Triggered = false;
   initialBreakable = 0;
@@ -277,6 +278,7 @@ export class Game {
     this.overheat = false;
     this.hitStop = 0;
     this.slowmo = 0;
+    this.danger = 0;
     this.phase2Triggered = false;
     this.paddle.x = W / 2;
     this.paddle.targetX = W / 2;
@@ -470,18 +472,48 @@ export class Game {
     this.emit({ type: 'laser' });
   }
 
+  private heightSpeedFactor(y: number): number {
+    return 0.86 + 0.3 * (1 - clamp(y / H, 0, 1));
+  }
+
+  get timeScale(): number {
+    return (this.slowmo > 0 ? 0.38 : 1) * (1 - this.danger * 0.35);
+  }
+
+  private updateDanger(dt: number): void {
+    let target = 0;
+    if (this.phase === 'playing' || this.phase === 'ready') {
+      const active = this.balls.filter((ball) => !ball.stuck);
+      if (active.length > 0) {
+        const lowest = active.reduce((max, ball) => Math.max(max, ball.y), 0);
+        target = clamp((lowest - H * 0.5) / (H * 0.5), 0, 1) * 0.85;
+      }
+      if (this.lives <= 1) target = Math.max(target, 0.4);
+      else if (this.lives === 2) target = Math.max(target, 0.18);
+      for (const orb of this.orbs) {
+        if (orb.y > H * 0.55 && Math.abs(orb.x - this.paddle.x) < this.paddle.w / 2 + 130) {
+          target = Math.max(target, 0.6);
+        }
+      }
+    }
+    this.danger += (target - this.danger) * Math.min(1, dt * 4);
+    if (this.danger < 0.002) this.danger = 0;
+  }
+
   update(dt: number): void {
-    const frame = Math.min(dt, 0.05) * (this.slowmo > 0 ? 0.38 : 1);
+    const real = Math.min(dt, 0.05);
+    this.updateDanger(real);
+    const frame = real * this.timeScale;
     this.worldTime += frame;
 
     if (this.paused) return;
 
     if (this.hitStop > 0) {
-      this.hitStop -= dt;
+      this.hitStop -= real;
       this.updateEffects(frame);
       return;
     }
-    if (this.slowmo > 0) this.slowmo -= dt;
+    if (this.slowmo > 0) this.slowmo -= real;
 
     if (this.phase === 'playing' || this.phase === 'ready') {
       this.accumulator += frame;
@@ -590,7 +622,7 @@ export class Game {
       if (ball.stuck) continue;
       const fire = (this.powerups.fire ?? 0) > 0;
       const slow = (this.powerups.slow ?? 0) > 0 ? 0.65 : 1;
-      const speedScale = slow;
+      const speedScale = slow * this.heightSpeedFactor(ball.y);
       let remaining = Math.hypot(ball.dx * speedScale, ball.dy * speedScale) * dt;
       const nx = ball.dx * speedScale;
       const ny = ball.dy * speedScale;
@@ -1377,6 +1409,8 @@ export class Game {
     inventory: PowerKind[];
     overheat: boolean;
     difficulty: Difficulty;
+    danger: number;
+    timeScale: number;
   } {
     return {
       score: this.score,
@@ -1398,6 +1432,8 @@ export class Game {
       inventory: this.inventory,
       overheat: this.overheat,
       difficulty: this.difficulty,
+      danger: this.danger,
+      timeScale: this.timeScale,
     };
   }
 
@@ -1433,6 +1469,8 @@ export class Game {
       inventory: this.inventory,
       difficulty: this.difficulty,
       mode2: this.mode,
+      danger: this.danger,
+      timeScale: this.timeScale,
     };
   }
 

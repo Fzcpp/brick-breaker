@@ -665,16 +665,35 @@ function drawRings(ctx: CanvasRenderingContext2D, game: Game): void {
 }
 
 function drawDanger(ctx: CanvasRenderingContext2D, game: Game): void {
-  if (game.phase !== 'playing') return;
-  const lowest = Math.max(...game.balls.map((ball) => ball.y), 0);
-  if (lowest < game.H * 0.78) return;
-  const intensity = clamp((lowest - game.H * 0.78) / (game.H * 0.22), 0, 1);
-  const pulse = 0.35 + Math.sin(game.worldTime * 9) * 0.2;
+  if (game.phase !== 'playing' || game.danger <= 0.02) return;
+  const intensity = game.danger;
+  const pulse = 0.32 + Math.sin(game.worldTime * 9) * 0.18;
   ctx.save();
-  const glow = ctx.createLinearGradient(0, game.H - 90, 0, game.H);
+
+  const glow = ctx.createLinearGradient(0, game.H - 150, 0, game.H);
   glow.addColorStop(0, 'rgba(255, 80, 80, 0)');
-  glow.addColorStop(1, `rgba(255, 60, 60, ${(intensity * pulse).toFixed(3)})`);
+  glow.addColorStop(1, `rgba(255, 50, 50, ${(intensity * pulse * 0.7).toFixed(3)})`);
   ctx.fillStyle = glow;
-  ctx.fillRect(0, game.H - 90, game.W, 90);
+  ctx.fillRect(0, game.H - 150, game.W, 150);
+
+  if (intensity > 0.3) {
+    ctx.globalAlpha = (intensity - 0.3) * 0.5;
+    ctx.strokeStyle = '#ff5d5d';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([8, 12]);
+    ctx.beginPath();
+    ctx.moveTo(0, game.H * 0.55);
+    ctx.lineTo(game.W, game.H * 0.55);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (intensity > 0.15) {
+    ctx.globalAlpha = clamp(intensity, 0, 1);
+    ctx.fillStyle = '#ff9a9a';
+    ctx.font = '700 13px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`时间 ×${game.timeScale.toFixed(2)}`, game.W / 2, game.H - 128);
+  }
   ctx.restore();
 }

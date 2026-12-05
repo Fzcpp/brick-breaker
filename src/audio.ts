@@ -22,6 +22,7 @@ export class AudioEngine {
   private musicTimer = 0;
   private step = 0;
   private intensity = 0;
+  private danger = 0;
   private ready = false;
 
   constructor(muted: boolean) {
@@ -111,6 +112,19 @@ export class AudioEngine {
     this.intensity = clamp(level, 0, 2);
   }
 
+  setDanger(level: number): void {
+    const next = clamp(level, 0, 1);
+    if (Math.abs(next - this.danger) < 0.02) return;
+    this.danger = next;
+    if (!this.ctx || !this.padFilter) return;
+    const root = this.padRoot();
+    this.padFilter.frequency.setTargetAtTime(
+      (240 + root * 3) * (1 - this.danger * 0.45),
+      this.ctx.currentTime,
+      0.25,
+    );
+  }
+
   setWorld(world: number): void {
     this.world = world;
     if (!this.ctx || !this.padFilter) return;
@@ -151,7 +165,8 @@ export class AudioEngine {
     if (!this.ctx || !this.musicActive || this.paused) return;
     this.musicTimer -= dt;
     if (this.musicTimer > 0) return;
-    this.musicTimer = this.intensity > 1 ? 0.19 : this.intensity > 0 ? 0.23 : 0.27;
+    const base = this.intensity > 1 ? 0.19 : this.intensity > 0 ? 0.23 : 0.27;
+    this.musicTimer = base * (1 + this.danger * 0.8);
     this.step += 1;
 
     const root = this.padRoot();

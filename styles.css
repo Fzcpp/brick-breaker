@@ -276,6 +276,18 @@ kbd {
 .skill-slot.is-empty { opacity: .32; cursor: default; }
 .skill-slot.is-empty:hover { transform: none; border-color: var(--line-strong); }
 
+.danger-badge {
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 93, 93, .5);
+  border-radius: 999px;
+  background: rgba(255, 93, 93, .12);
+  color: #ff9a9a;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .05em;
+}
+.danger-badge b { font-family: var(--font-mono); color: #ffd0d0; }
+
 .overheat-badge {
   padding: 3px 9px;
   border: 1px solid rgba(255, 122, 47, .5);

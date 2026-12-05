@@ -166,6 +166,8 @@ function showHud(visible: boolean): void {
     if (powerups) powerups.hidden = true;
     const skills = $('#skill-bar') as HTMLElement | null;
     if (skills) skills.hidden = true;
+    const danger = $('#danger-badge') as HTMLElement | null;
+    if (danger) danger.hidden = true;
   }
 }
 
@@ -247,6 +249,7 @@ function loop(now: number): void {
       game.fireLaser();
     }
     game.update(dt);
+    audio.update(dt);
     renderGameFrame();
     updateHud();
   } else {
@@ -337,6 +340,13 @@ function updateHud(): void {
     }
   }
 
+  const dangerBadge = $('#danger-badge') as HTMLElement | null;
+  if (dangerBadge) {
+    dangerBadge.hidden = hud.danger < 0.12;
+    const value = dangerBadge.querySelector('b');
+    if (value) value.textContent = `×${hud.timeScale.toFixed(2)}`;
+  }
+
   const overheat = $('#overheat-badge') as HTMLElement | null;
   if (overheat) overheat.hidden = !hud.overheat;
 
@@ -362,6 +372,7 @@ function updateHud(): void {
   }
 
   audio.setIntensity(hud.bossHp != null ? 2 : hud.overheat ? 2 : hud.combo >= 4 ? 1 : 0);
+  audio.setDanger(hud.danger);
 
   const pauseScore = $('#pause-score');
   if (pauseScore) pauseScore.textContent = formatScore(hud.score);
