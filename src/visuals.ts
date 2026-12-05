@@ -834,49 +834,62 @@ function drawFloats(ctx: CanvasRenderingContext2D, game: Game): void {
 }
 
 function drawAim(ctx: CanvasRenderingContext2D, game: Game): void {
-  const aim = game.getAim();
-  if (!aim) return;
+  const path = game.getAimPath();
+  if (!path) return;
   const color = game.overheat ? '#ff7a2f' : '#ffe066';
-  const dirX = Math.sin(aim.angle);
-  const dirY = -Math.cos(aim.angle);
-  const length = 260;
-  const endX = aim.contactX + dirX * length;
-  const endY = aim.contactY + dirY * length;
-
   ctx.save();
 
-  if (aim.contactY > aim.ballY + 2) {
-    ctx.globalAlpha = 0.18;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 10]);
+  ctx.globalAlpha = 0.38;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.7;
+  ctx.setLineDash([7, 9]);
+  for (const segment of path.segments) {
+    if (segment.length < 2) continue;
     ctx.beginPath();
-    ctx.moveTo(aim.ballX, aim.ballY);
-    ctx.lineTo(aim.contactX, aim.contactY);
+    ctx.moveTo(segment[0]!.x, segment[0]!.y);
+    for (let i = 1; i < segment.length; i += 1) {
+      ctx.lineTo(segment[i]!.x, segment[i]!.y);
+    }
     ctx.stroke();
   }
 
-  ctx.globalAlpha = 0.55;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 10]);
-  ctx.beginPath();
-  ctx.moveTo(aim.contactX, aim.contactY);
-  ctx.lineTo(endX, endY);
-  ctx.stroke();
-
   ctx.setLineDash([]);
-  ctx.globalAlpha = 0.85;
-  ctx.beginPath();
-  ctx.arc(aim.contactX, aim.contactY, 5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(endX, endY);
-  ctx.lineTo(endX - dirX * 9 - dirY * 5, endY - dirY * 9 + dirX * 5);
-  ctx.lineTo(endX - dirX * 9 + dirY * 5, endY - dirY * 9 - dirX * 5);
-  ctx.closePath();
+  ctx.globalAlpha = 0.8;
   ctx.fillStyle = color;
-  ctx.fill();
+  for (const bounce of path.bounces) {
+    ctx.beginPath();
+    ctx.arc(bounce.x, bounce.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (path.paddle) {
+    const dirX = Math.sin(path.paddle.angle);
+    const dirY = -Math.cos(path.paddle.angle);
+    const length = 260;
+    const endX = path.paddle.x + dirX * length;
+    const endY = path.paddle.y + dirY * length;
+    ctx.globalAlpha = 0.62;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 10]);
+    ctx.beginPath();
+    ctx.moveTo(path.paddle.x, path.paddle.y);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    ctx.arc(path.paddle.x, path.paddle.y, 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(endX, endY);
+    ctx.lineTo(endX - dirX * 9 - dirY * 5, endY - dirY * 9 + dirX * 5);
+    ctx.lineTo(endX - dirX * 9 + dirY * 5, endY - dirY * 9 - dirX * 5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   ctx.restore();
 }
 
