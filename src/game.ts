@@ -721,6 +721,11 @@ export class Game {
     }
     if (!launched) return;
     this.danger = Math.min(this.danger, 0.05);
+    this.paddleFlash = 0.3;
+    this.shake = Math.max(this.shake, 0.13);
+    this.flash = Math.max(this.flash, 0.05);
+    this.addRing(this.paddle.x, PADDLE_Y, 50, this.theme.accent, 2.5, 0.32);
+    this.spawnParticles(this.paddle.x, PADDLE_Y - 8, this.theme.accent, 12, 'spark', 230);
     if (this.phase === 'ready') this.phase = 'playing';
     this.emit({ type: 'launch' });
   }
@@ -736,16 +741,16 @@ export class Game {
   }
 
   /**
-   * 空气阻力：离板时给足初速，之后速度连续衰减。
-   * 下行越接近底部，阻力系数越大，形成「收球变慢」的手感。
+   * 空气阻力只在「下行 + 下半场」生效：
+   * 上半场保持高速弹跳，越接近挡板阻力越强，形成稳稳接住的手感。
    */
   private applyAirDrag(ball: Ball, dt: number): void {
+    if (ball.dy <= 0) return;
     const depth = clamp(ball.y / H, 0, 1);
-    const fall = ball.dy > 0
-      ? Math.pow(clamp((depth - 0.42) / 0.58, 0, 1), 1.7)
-      : 0;
-    const speed = Math.hypot(ball.dx, ball.dy);
-    const drag = 0.12 + fall * 0.9 + speed * 0.00012;
+    if (depth < 0.5) return;
+
+    const t = (depth - 0.5) / 0.5;
+    const drag = Math.pow(t, 1.7) * 2.1 + t * 0.15;
     const factor = Math.exp(-drag * dt);
     ball.dx *= factor;
     ball.dy *= factor;
@@ -998,9 +1003,11 @@ export class Game {
       ball.stuckOffset = clamp(ball.x - p.x, -p.w / 2 + ball.r, p.w / 2 - ball.r);
       ball.trail.length = 0;
     }
-    this.paddleFlash = 0.22;
-    this.shake = Math.max(this.shake, perfect ? 0.14 : 0.06);
-    this.spawnParticles(ball.x, p.y - 2, perfect ? '#ffe066' : this.theme.accent, perfect ? 10 : 5, 'spark', 220);
+    this.paddleFlash = 0.26;
+    this.shake = Math.max(this.shake, perfect ? 0.16 : 0.075);
+    this.flash = Math.max(this.flash, perfect ? 0.08 : 0.035);
+    this.addRing(ball.x, p.y, perfect ? 54 : 36, perfect ? '#ffe066' : this.theme.accent, perfect ? 3 : 2, perfect ? 0.4 : 0.26);
+    this.spawnParticles(ball.x, p.y - 2, perfect ? '#ffe066' : this.theme.accent, perfect ? 14 : 7, 'spark', 240);
     if (perfect) {
       ball.perfect = 0.5;
       this.score += 30;
