@@ -86,7 +86,6 @@ export interface Ball {
   r: number;
   stuck: boolean;
   stuckOffset: number;
-  autoLaunch: number;
   trail: Array<{ x: number; y: number }>;
   perfect: number;
   portalCooldown: number;

@@ -421,7 +421,6 @@ export class Game {
       r: BALL_R,
       stuck: true,
       stuckOffset: 0,
-      autoLaunch: 0,
       trail: [],
       perfect: 0,
       portalCooldown: 0,
@@ -507,7 +506,6 @@ export class Game {
       const offset = clamp((ball.x - this.paddle.x) / (this.paddle.w / 2), -1, 1);
       const angle = offset * PADDLE_BOUNCE_ANGLE;
       ball.stuck = false;
-      ball.autoLaunch = 0;
       ball.trail.length = 0;
       ball.speed = this.ballBaseSpeed();
       ball.dx = Math.sin(angle) * ball.speed;
@@ -646,22 +644,9 @@ export class Game {
     this.paddle.vx = (this.paddle.x - oldX) / dt;
 
     for (const ball of this.balls) {
-      if (ball.stuck) {
-        ball.x = this.paddle.x + ball.stuckOffset;
-        ball.y = PADDLE_Y - BALL_R - 1;
-        if (ball.autoLaunch > 0) {
-          ball.autoLaunch -= dt;
-          if (ball.autoLaunch <= 0) {
-            const offset = clamp((ball.x - this.paddle.x) / (this.paddle.w / 2), -1, 1);
-            const angle = offset * PADDLE_BOUNCE_ANGLE;
-            ball.stuck = false;
-            ball.speed = this.ballBaseSpeed();
-            ball.dx = Math.sin(angle) * ball.speed;
-            ball.dy = -Math.cos(angle) * ball.speed;
-            ball.trail.length = 0;
-          }
-        }
-      }
+      if (!ball.stuck) continue;
+      ball.x = this.paddle.x + ball.stuckOffset;
+      ball.y = PADDLE_Y - BALL_R - 1;
     }
   }
 
@@ -789,7 +774,6 @@ export class Game {
     if ((this.powerups.magnet ?? 0) > 0) {
       ball.stuck = true;
       ball.stuckOffset = clamp(ball.x - p.x, -p.w / 2 + ball.r, p.w / 2 - ball.r);
-      ball.autoLaunch = 2.6;
       ball.trail.length = 0;
     }
     this.paddleFlash = 0.22;
@@ -1041,7 +1025,6 @@ export class Game {
         r: BALL_R,
         stuck: false,
         stuckOffset: 0,
-        autoLaunch: 0,
         trail: [],
         perfect: 0,
         portalCooldown: 0,
@@ -1333,7 +1316,6 @@ export class Game {
         r: BALL_R,
         stuck: false,
         stuckOffset: 0,
-        autoLaunch: 0,
         trail: [],
         perfect: 0,
         portalCooldown: 0,
