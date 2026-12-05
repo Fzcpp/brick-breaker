@@ -453,6 +453,7 @@ export class Game {
       const angle = rand(-0.18, 0.18);
       ball.stuck = false;
       ball.autoLaunch = 0;
+      ball.trail.length = 0;
       ball.dx = Math.sin(angle) * ball.speed;
       ball.dy = -Math.cos(angle) * ball.speed;
       launched = true;
@@ -588,6 +589,7 @@ export class Game {
             ball.stuck = false;
             ball.dx = rand(-40, 40);
             ball.dy = -this.ballBaseSpeed();
+            ball.trail.length = 0;
           }
         }
       }
@@ -719,6 +721,7 @@ export class Game {
       ball.stuck = true;
       ball.stuckOffset = clamp(ball.x - p.x, -p.w / 2 + ball.r, p.w / 2 - ball.r);
       ball.autoLaunch = 2.6;
+      ball.trail.length = 0;
     }
     if (perfect) {
       ball.perfect = 0.5;

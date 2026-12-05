@@ -975,7 +975,8 @@ function exitGame(): void {
 
 function launchOrFire(): void {
   if (!gameStarted || currentScreen !== null) return;
-  if (game.phase === 'ready') {
+  const hasStuckBall = game.balls.some((ball) => ball.stuck);
+  if (game.phase === 'ready' || hasStuckBall) {
     game.launch();
     return;
   }
