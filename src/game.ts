@@ -65,6 +65,7 @@ const PADDLE_BASE_W = 120;
 const PADDLE_H = 14;
 const BALL_R = 8;
 const BASE_SPEED = 560;
+const PADDLE_BOUNCE_ANGLE = 1.05;
 const STEP = 1 / 120;
 const BRICK_W = 60;
 const BRICK_H = 22;
@@ -440,6 +441,56 @@ export class Game {
     this.setPaddleTarget(x);
   }
 
+  /** 与挡板反弹使用同一套落点/角度计算，供辅助线绘制。 */
+  getAim(): {
+    ballX: number;
+    ballY: number;
+    contactX: number;
+    contactY: number;
+    angle: number;
+  } | null {
+    const falling = this.balls.filter((item) => !item.stuck && item.dy > 0);
+    const ball = falling.length > 0
+      ? falling.reduce((lowest, item) => (item.y > lowest.y ? item : lowest))
+      : this.balls.find((item) => item.stuck) ?? this.balls[0];
+    if (!ball) return null;
+    const half = this.paddle.w / 2;
+    const contactY = this.paddle.y - ball.r - 1;
+
+    if (ball.stuck) {
+      return {
+        ballX: ball.x,
+        ballY: ball.y,
+        contactX: ball.x,
+        contactY: ball.y,
+        angle: clamp((ball.x - this.paddle.x) / half, -1, 1) * PADDLE_BOUNCE_ANGLE,
+      };
+    }
+    if (ball.dy <= 0 || ball.y > contactY) return null;
+
+    const time = (contactY - ball.y) / ball.dy;
+    if (time < 0) return null;
+    const contactX = this.foldBallX(ball.x + ball.dx * time);
+    return {
+      ballX: ball.x,
+      ballY: ball.y,
+      contactX,
+      contactY,
+      angle: clamp((contactX - this.paddle.x) / half, -1, 1) * PADDLE_BOUNCE_ANGLE,
+    };
+  }
+
+  private foldBallX(x: number): number {
+    const min = BALL_R;
+    const max = W - BALL_R;
+    const span = max - min;
+    if (span <= 0) return clamp(x, min, max);
+    let rel = (x - min) % (span * 2);
+    if (rel < 0) rel += span * 2;
+    if (rel > span) rel = span * 2 - rel;
+    return min + rel;
+  }
+
   movePaddle(dir: number, dt: number): void {
     this.paddle.targetX = this.clampPaddleX(this.paddle.targetX + dir * 840 * dt);
   }
@@ -453,10 +504,12 @@ export class Game {
     let launched = false;
     for (const ball of this.balls) {
       if (!ball.stuck) continue;
-      const angle = rand(-0.18, 0.18);
+      const offset = clamp((ball.x - this.paddle.x) / (this.paddle.w / 2), -1, 1);
+      const angle = offset * PADDLE_BOUNCE_ANGLE;
       ball.stuck = false;
       ball.autoLaunch = 0;
       ball.trail.length = 0;
+      ball.speed = this.ballBaseSpeed();
       ball.dx = Math.sin(angle) * ball.speed;
       ball.dy = -Math.cos(angle) * ball.speed;
       launched = true;
@@ -599,9 +652,12 @@ export class Game {
         if (ball.autoLaunch > 0) {
           ball.autoLaunch -= dt;
           if (ball.autoLaunch <= 0) {
+            const offset = clamp((ball.x - this.paddle.x) / (this.paddle.w / 2), -1, 1);
+            const angle = offset * PADDLE_BOUNCE_ANGLE;
             ball.stuck = false;
-            ball.dx = rand(-40, 40);
-            ball.dy = -this.ballBaseSpeed();
+            ball.speed = this.ballBaseSpeed();
+            ball.dx = Math.sin(angle) * ball.speed;
+            ball.dy = -Math.cos(angle) * ball.speed;
             ball.trail.length = 0;
           }
         }
@@ -722,11 +778,11 @@ export class Game {
     if (ball.x < left - ball.r || ball.x > right + ball.r) return;
 
     const offset = clamp((ball.x - p.x) / (p.w / 2), -1, 1);
-    const angle = offset * 1.05;
+    const angle = offset * PADDLE_BOUNCE_ANGLE;
     const speed = Math.max(this.ballBaseSpeed(), Math.hypot(ball.dx, ball.dy));
     const perfect = Math.abs(offset) < 0.16;
     ball.speed = Math.min(speed * (perfect ? 1.09 : 1.001), BASE_SPEED * 2.2);
-    ball.dx = Math.sin(angle) * ball.speed + p.vx * 0.18;
+    ball.dx = Math.sin(angle) * ball.speed;
     ball.dy = -Math.abs(Math.cos(angle) * ball.speed);
     ball.y = p.y - ball.r - 1;
 

@@ -834,28 +834,48 @@ function drawFloats(ctx: CanvasRenderingContext2D, game: Game): void {
 }
 
 function drawAim(ctx: CanvasRenderingContext2D, game: Game): void {
-  const ball = game.balls[0];
-  if (!ball) return;
-  const approaching = !ball.stuck && ball.dy > 0 && ball.y > game.H * 0.55;
-  if (!ball.stuck && !approaching) return;
-  const offset = clamp((ball.x - game.paddle.x) / (game.paddle.w / 2), -1, 1);
-  const angle = offset * 1.05;
-  const length = 230;
-  const x2 = ball.x + Math.sin(angle) * length;
-  const y2 = ball.y - Math.cos(angle) * length;
+  const aim = game.getAim();
+  if (!aim) return;
+  const color = game.overheat ? '#ff7a2f' : '#ffe066';
+  const dirX = Math.sin(aim.angle);
+  const dirY = -Math.cos(aim.angle);
+  const length = 260;
+  const endX = aim.contactX + dirX * length;
+  const endY = aim.contactY + dirY * length;
+
   ctx.save();
-  ctx.globalAlpha = ball.stuck ? 0.5 : 0.22;
-  ctx.strokeStyle = game.overheat ? '#ff7a2f' : '#ffe066';
+
+  if (aim.contactY > aim.ballY + 2) {
+    ctx.globalAlpha = 0.18;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 10]);
+    ctx.beginPath();
+    ctx.moveTo(aim.ballX, aim.ballY);
+    ctx.lineTo(aim.contactX, aim.contactY);
+    ctx.stroke();
+  }
+
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.setLineDash([10, 10]);
   ctx.beginPath();
-  ctx.moveTo(ball.x, ball.y);
-  ctx.lineTo(x2, y2);
+  ctx.moveTo(aim.contactX, aim.contactY);
+  ctx.lineTo(endX, endY);
   ctx.stroke();
+
   ctx.setLineDash([]);
-  ctx.fillStyle = game.overheat ? '#ff7a2f' : '#ffe066';
+  ctx.globalAlpha = 0.85;
   ctx.beginPath();
-  ctx.arc(x2, y2, 4, 0, Math.PI * 2);
+  ctx.arc(aim.contactX, aim.contactY, 5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(endX, endY);
+  ctx.lineTo(endX - dirX * 9 - dirY * 5, endY - dirY * 9 + dirX * 5);
+  ctx.lineTo(endX - dirX * 9 + dirY * 5, endY - dirY * 9 - dirX * 5);
+  ctx.closePath();
+  ctx.fillStyle = color;
   ctx.fill();
   ctx.restore();
 }
