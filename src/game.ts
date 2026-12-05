@@ -458,6 +458,8 @@ export class Game {
     if (!ball.stuck && ball.dy <= 0) return null;
 
     const r = ball.r;
+    let x = ball.x;
+    let y = ball.y;
     let dx: number;
     let dy: number;
     if (ball.stuck) {
@@ -471,158 +473,227 @@ export class Game {
       dy = ball.dy / speed;
     }
 
-    let x = ball.x;
-    let y = ball.y;
     const segments: Array<Array<{ x: number; y: number }>> = [[{ x, y }]];
     const bounces: Array<{ x: number; y: number }> = [];
     const bricks = this.bricks.filter((brick) => brick.alive).map((brick) => ({ ...brick }));
     const fire = (this.powerups.fire ?? 0) > 0;
-    const step = 5;
-    const maxSteps = ball.stuck ? 150 : 320;
+    const maxDistance = ball.stuck ? 680 : 1250;
+    let travelled = 0;
     let paddle: { x: number; y: number; angle: number } | null = null;
-    const addPoint = (): void => {
+    const pushPoint = (): void => {
       segments[segments.length - 1]!.push({ x, y });
     };
 
-    for (let i = 0; i < maxSteps; i += 1) {
-      x += dx * step;
-      y += dy * step;
+    for (let bounceCount = 0; bounceCount < 3 && travelled < maxDistance; bounceCount += 1) {
+      let bestT = Infinity;
+      let hitKind: 'wall' | 'brick' | 'boss' | 'paddle' | 'portal' | 'bottom' = 'bottom';
+      let hitBrick: Brick | null = null;
+      let normalX = 0;
+      let normalY = 0;
+      let paddleContactX = 0;
 
-      if (x - r < 0) {
-        x = r;
-        dx = Math.abs(dx);
-        bounces.push({ x, y });
-      } else if (x + r > W) {
-        x = W - r;
-        dx = -Math.abs(dx);
-        bounces.push({ x, y });
+      if (dx < -0.00001) {
+        const t = (r - x) / dx;
+        if (t > 0 && t < bestT) {
+          bestT = t;
+          hitKind = 'wall';
+          normalX = 1;
+          normalY = 0;
+        }
+      } else if (dx > 0.00001) {
+        const t = (W - r - x) / dx;
+        if (t > 0 && t < bestT) {
+          bestT = t;
+          hitKind = 'wall';
+          normalX = -1;
+          normalY = 0;
+        }
       }
-      if (y - r < 0) {
-        y = r;
-        dy = Math.abs(dy);
-        bounces.push({ x, y });
+      if (dy < -0.00001) {
+        const t = (r - y) / dy;
+        if (t > 0 && t < bestT) {
+          bestT = t;
+          hitKind = 'wall';
+          normalX = 0;
+          normalY = 1;
+        }
+      } else if (dy > 0.00001) {
+        const t = (H - r - y) / dy;
+        if (t > 0 && t < bestT) {
+          bestT = t;
+          hitKind = 'bottom';
+          normalX = 0;
+          normalY = -1;
+        }
       }
-      if (y - r > H) break;
-      addPoint();
 
       const p = this.paddle;
       if (dy > 0) {
-        const left = p.x - p.w / 2;
-        const px = clamp(x, left, left + p.w);
-        const py = clamp(y, p.y, p.y + p.h);
-        const ddx = x - px;
-        const ddy = y - py;
-        if (ddx * ddx + ddy * ddy <= r * r) {
-          const offset = clamp((x - p.x) / (p.w / 2), -1, 1);
-          const angle = offset * PADDLE_BOUNCE_ANGLE;
-          paddle = { x, y: p.y - r, angle };
-          segments[segments.length - 1]!.push({ x: paddle.x, y: paddle.y });
-          break;
+        const hit = this.rayAimHit(
+          x, y, dx, dy, r,
+          p.x - p.w / 2, p.y, p.x + p.w / 2, p.y + p.h,
+        );
+        if (hit && hit.t < bestT) {
+          bestT = hit.t;
+          hitKind = 'paddle';
+          paddleContactX = x + dx * hit.t;
+          normalX = hit.nx;
+          normalY = hit.ny;
         }
       }
 
-      let hitBrick: Brick | null = null;
       for (const brick of bricks) {
         if (!brick.alive) continue;
-        const nx = clamp(x, brick.x, brick.x + brick.w);
-        const ny = clamp(y, brick.y, brick.y + brick.h);
-        const ddx = x - nx;
-        const ddy = y - ny;
-        if (ddx * ddx + ddy * ddy <= r * r) {
-          hitBrick = brick;
-          break;
-        }
-      }
-
-      if (hitBrick) {
-        if (hitBrick.kind === 'portal') {
-          const portals = bricks.filter((brick) => brick.kind === 'portal');
-          const index = portals.indexOf(hitBrick);
-          const target = portals.length >= 2
-            ? portals[(index + 1) % portals.length]
-            : undefined;
-          if (target) {
-            segments.push([]);
-            const direction = Math.sign(dx) || 1;
-            x = target.x + target.w / 2 + direction * (target.w / 2 + r + 4);
-            y = target.y + target.h / 2;
-            segments[segments.length - 1]!.push({ x, y });
-            bounces.push({ x, y });
-            continue;
-          }
-        }
-        if (fire && hitBrick.kind === 'gold') continue;
-
-        const nx = clamp(x, hitBrick.x, hitBrick.x + hitBrick.w);
-        const ny = clamp(y, hitBrick.y, hitBrick.y + hitBrick.h);
-        let normalX = 0;
-        let normalY = -1;
-        const ddx = x - nx;
-        const ddy = y - ny;
-        if (ddx * ddx + ddy * ddy > 0.0001) {
-          const distance = Math.hypot(ddx, ddy);
-          normalX = ddx / distance;
-          normalY = ddy / distance;
-        } else {
-          const overlapX = x - (hitBrick.x + hitBrick.w / 2);
-          const overlapY = y - (hitBrick.y + hitBrick.h / 2);
-          if (Math.abs(overlapX) > Math.abs(overlapY)) {
-            normalX = Math.sign(overlapX) || 1;
-            normalY = 0;
-          } else {
-            normalX = 0;
-            normalY = Math.sign(overlapY) || -1;
-          }
-        }
-        const dot = dx * normalX + dy * normalY;
-        if (fire) {
-          if (hitBrick.hp <= 2) hitBrick.alive = false;
-          else hitBrick.hp -= 2;
-        } else {
-          if (dot < 0) {
-            dx -= 2 * dot * normalX;
-            dy -= 2 * dot * normalY;
-          }
-          x = nx + normalX * (r + 0.1);
-          y = ny + normalY * (r + 0.1);
-          if (hitBrick.hp <= 1) hitBrick.alive = false;
-          else hitBrick.hp -= 1;
-          bounces.push({ x, y });
-          segments[segments.length - 1]!.push({ x, y });
-        }
-        continue;
+        const hit = this.rayAimHit(
+          x, y, dx, dy, r,
+          brick.x, brick.y, brick.x + brick.w, brick.y + brick.h,
+        );
+        if (!hit || hit.t >= bestT) continue;
+        bestT = hit.t;
+        hitKind = brick.kind === 'portal' ? 'portal' : 'brick';
+        hitBrick = brick;
+        normalX = hit.nx;
+        normalY = hit.ny;
       }
 
       const boss = this.boss;
       if (boss?.alive) {
-        const bx = boss.x - boss.w / 2;
-        const by = boss.y - boss.h / 2;
-        const nx = clamp(x, bx, bx + boss.w);
-        const ny = clamp(y, by, by + boss.h);
-        const ddx = x - nx;
-        const ddy = y - ny;
-        if (ddx * ddx + ddy * ddy <= r * r) {
-          let normalX = 0;
-          let normalY = -1;
-          if (ddx * ddx + ddy * ddy > 0.0001) {
-            const distance = Math.hypot(ddx, ddy);
-            normalX = ddx / distance;
-            normalY = ddy / distance;
-          }
-          const dot = dx * normalX + dy * normalY;
-          if (dot < 0) {
-            dx -= 2 * dot * normalX;
-            dy -= 2 * dot * normalY;
-          }
-          x = nx + normalX * (r + 0.1);
-          y = ny + normalY * (r + 0.1);
-          bounces.push({ x, y });
+        const hit = this.rayAimHit(
+          x, y, dx, dy, r,
+          boss.x - boss.w / 2, boss.y - boss.h / 2, boss.x + boss.w / 2, boss.y + boss.h / 2,
+        );
+        if (hit && hit.t < bestT) {
+          bestT = hit.t;
+          hitKind = 'boss';
+          normalX = hit.nx;
+          normalY = hit.ny;
+        }
+      }
+
+      if (!Number.isFinite(bestT)) break;
+      const travel = Math.min(bestT, maxDistance - travelled);
+      x += dx * travel;
+      y += dy * travel;
+      travelled += travel;
+      pushPoint();
+
+      if (hitKind === 'bottom') break;
+
+      if (hitKind === 'paddle') {
+        const offset = clamp((paddleContactX - p.x) / (p.w / 2), -1, 1);
+        paddle = { x: paddleContactX, y: p.y - r, angle: offset * PADDLE_BOUNCE_ANGLE };
+        break;
+      }
+
+      if (hitKind === 'portal' && hitBrick) {
+        const portals = bricks.filter((brick) => brick.kind === 'portal');
+        const index = portals.indexOf(hitBrick);
+        const target = portals.length >= 2
+          ? portals[(index + 1) % portals.length]
+          : undefined;
+        if (target) {
+          segments.push([]);
+          const direction = Math.sign(dx) || 1;
+          x = target.x + target.w / 2 + direction * (target.w / 2 + r + 4);
+          y = target.y + target.h / 2;
           segments[segments.length - 1]!.push({ x, y });
+          bounces.push({ x, y });
+          continue;
+        }
+      }
+
+      if (hitKind === 'brick' && hitBrick) {
+        if (fire) {
+          if (hitBrick.kind !== 'gold') hitBrick.alive = false;
+          bounces.push({ x, y });
+          continue;
+        }
+        if (hitBrick.kind !== 'gold') {
+          if (hitBrick.hp <= 1) hitBrick.alive = false;
+          else hitBrick.hp -= 1;
+        }
+        bounces.push({ x, y });
+      } else if (hitKind === 'boss' || hitKind === 'wall') {
+        bounces.push({ x, y });
+      }
+
+      if (normalX !== 0 || normalY !== 0) {
+        const dot = dx * normalX + dy * normalY;
+        if (dot < 0) {
+          dx -= 2 * dot * normalX;
+          dy -= 2 * dot * normalY;
         }
       }
     }
 
     return { segments, bounces, paddle };
+  }
+
+  private rayAimHit(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    radius: number,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): { t: number; nx: number; ny: number } | null {
+    const left = minX - radius;
+    const right = maxX + radius;
+    const top = minY - radius;
+    const bottom = maxY + radius;
+    let tmin = -Infinity;
+    let tmax = Infinity;
+    let nx = 0;
+    let ny = 0;
+
+    if (Math.abs(dx) < 0.000001) {
+      if (x < left || x > right) return null;
+    } else {
+      let t1 = (left - x) / dx;
+      let t2 = (right - x) / dx;
+      let n1 = -1;
+      if (t1 > t2) {
+        const swap = t1;
+        t1 = t2;
+        t2 = swap;
+        n1 = 1;
+      }
+      if (t1 > tmin) {
+        tmin = t1;
+        nx = n1;
+        ny = 0;
+      }
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) return null;
+    }
+
+    if (Math.abs(dy) < 0.000001) {
+      if (y < top || y > bottom) return null;
+    } else {
+      let t1 = (top - y) / dy;
+      let t2 = (bottom - y) / dy;
+      let n1 = -1;
+      if (t1 > t2) {
+        const swap = t1;
+        t1 = t2;
+        t2 = swap;
+        n1 = 1;
+      }
+      if (t1 > tmin) {
+        tmin = t1;
+        nx = 0;
+        ny = n1;
+      }
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) return null;
+    }
+
+    if (tmax < 0) return null;
+    if (tmin <= 0.0001) return null;
+    return { t: tmin, nx, ny };
   }
 
   movePaddle(dir: number, dt: number): void {
