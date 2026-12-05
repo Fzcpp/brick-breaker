@@ -422,8 +422,13 @@ export class Game {
     });
   }
 
+  private clampPaddleX(x: number): number {
+    const half = this.paddle.w / 2;
+    return clamp(x, half, W - half);
+  }
+
   setPaddleTarget(x: number): void {
-    this.paddle.targetX = clamp(x, 30 + this.paddle.w / 2, W - 30 - this.paddle.w / 2);
+    this.paddle.targetX = this.clampPaddleX(x);
   }
 
   setPaddle(x: number): void {
@@ -431,11 +436,7 @@ export class Game {
   }
 
   movePaddle(dir: number, dt: number): void {
-    this.paddle.targetX = clamp(
-      this.paddle.targetX + dir * 840 * dt,
-      30 + this.paddle.w / 2,
-      W - 30 - this.paddle.w / 2,
-    );
+    this.paddle.targetX = this.clampPaddleX(this.paddle.targetX + dir * 840 * dt);
   }
 
   setPaused(value: boolean): void {
@@ -535,11 +536,7 @@ export class Game {
 
     const targetW = (this.powerups.expand ?? 0) > 0 ? PADDLE_BASE_W * 1.5 : PADDLE_BASE_W;
     this.paddle.w += (targetW - this.paddle.w) * Math.min(1, dt * 10);
-    this.paddle.targetX = clamp(
-      this.paddle.targetX,
-      30 + this.paddle.w / 2,
-      W - 30 - this.paddle.w / 2,
-    );
+    this.paddle.targetX = this.clampPaddleX(this.paddle.targetX);
   }
 
   private updatePaddle(dt: number): void {
