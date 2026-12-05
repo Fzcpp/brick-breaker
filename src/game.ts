@@ -211,7 +211,7 @@ export class Game {
     this.resetBoard();
     this.levelScoreStart = this.score;
     this.buildBricks(this.level.rows);
-    if (this.level.boss) this.spawnBoss(60);
+    if (this.level.boss) this.spawnBoss(45);
   }
 
   private loadEndlessWave(): void {
@@ -243,6 +243,8 @@ export class Game {
     this.levelLivesLost = 0;
     this.powerups = {};
     this.clearTimer = 0;
+    this.clearAnnounced = false;
+    this.pendingVictory = false;
     this.time = 0;
     this.worldTime = 0;
     this.dropCounter = 0;
@@ -527,22 +529,21 @@ export class Game {
     for (let i = this.balls.length - 1; i >= 0; i -= 1) {
       const ball = this.balls[i];
       if (ball.y - ball.r > H + 20) {
+        if (this.shield > 0) {
+          this.shield -= 1;
+          ball.y = H - 26;
+          ball.dy = -Math.abs(ball.dy);
+          this.shake = Math.max(this.shake, 0.2);
+          this.emit({ type: 'shield' });
+          this.spawnParticles(ball.x, H - 30, '#61f3ff', 8);
+          continue;
+        }
         this.balls.splice(i, 1);
       }
     }
 
     if (this.balls.length === 0) {
-      if (this.shield > 0) {
-        this.shield -= 1;
-        this.spawnBall();
-        this.balls[0].stuck = false;
-        this.balls[0].dx = rand(-60, 60);
-        this.balls[0].dy = -BASE_SPEED;
-        this.phase = 'playing';
-        this.emit({ type: 'shield' });
-      } else {
-        this.loseLife();
-      }
+      this.loseLife();
     }
   }
 
@@ -625,6 +626,7 @@ export class Game {
     boss.flash = 0.2;
     this.score += 200;
     this.shake = Math.max(this.shake, 0.14);
+    this.bossDrop(boss);
     this.emit({ type: 'bossHit', hp: boss.hp });
     this.spawnParticles(ball.x, ball.y, '#ffb03a', 10);
 
@@ -632,6 +634,15 @@ export class Game {
       boss.alive = false;
       this.explodeBoss();
     }
+  }
+
+  private bossDrop(boss: Boss): void {
+    boss.hitDrop += 1;
+    if (boss.hitDrop < 6) return;
+    boss.hitDrop = 0;
+    const pool: PowerKind[] = ['expand', 'multi', 'laser', 'shield', 'slow', 'fire', 'magnet'];
+    const kind = pool[randInt(0, pool.length - 1)]!;
+    this.dropCapsule(boss.x, boss.y + boss.h / 2 - 6, kind);
   }
 
   private explodeBoss(): void {
@@ -899,6 +910,7 @@ export class Game {
           bolt.alive = false;
           boss.hp -= 1;
           boss.flash = 0.2;
+          this.bossDrop(boss);
           this.emit({ type: 'bossHit', hp: boss.hp });
           if (boss.hp <= 0) this.explodeBoss();
         }

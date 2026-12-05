@@ -62,7 +62,7 @@
     <text x="110" y="150" fill="#8fa3b8" font-size="22" letter-spacing="10">LOWPOLY ARCADE</text>
     <text x="110" y="178" fill="#ffb03a" font-size="15" letter-spacing="6">非官方 · 程序生成美术与音效</text>
 
-    <text x="104" y="430" fill="none" stroke="#edf5fa" stroke-width="2.4" font-family="'Arial Black','Microsoft YaHei',sans-serif" font-size="210" letter-spacing="-8">打砖</text>
+    <text x="104" y="430" fill="#edf5fa" font-family="'Arial Black','Microsoft YaHei',sans-serif" font-size="210" letter-spacing="-8">打砖</text>
     <rect x="534" y="248" width="46" height="190" rx="7" fill="#ffb03a" transform="skewX(-14)" opacity="0.95"/>
     <text x="612" y="430" fill="#ffb03a" font-family="'Arial Black','Microsoft YaHei',sans-serif" font-size="210" letter-spacing="-8">块</text>
 

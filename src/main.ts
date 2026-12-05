@@ -198,7 +198,7 @@ function updateHud(): void {
 
   const bestValue = hud.mode === 'endless'
     ? save.bestEndless
-    : save.bestLevels[game.levelIndex] ?? 0;
+    : (save.bestLevels[game.levelIndex] ?? 0) + game.levelScoreStart;
   const best = $('#hud-best');
   if (best) best.textContent = formatScore(bestValue);
 
@@ -443,6 +443,7 @@ function onLevelClear(): void {
   const title = screen.querySelector('#clear-title');
   const name = screen.querySelector('#clear-name');
   const score = screen.querySelector('#clear-score');
+  const scoreLabel = screen.querySelector('#clear-score-label');
   const record = screen.querySelector('#clear-record') as HTMLElement | null;
   const starsRow = screen.querySelector('#clear-stars') as HTMLElement | null;
   const time = screen.querySelector('#clear-time');
@@ -458,6 +459,7 @@ function onLevelClear(): void {
       : `第 ${String(index + 1).padStart(2, '0')} 关 · ${game.level.name}`;
   }
   if (score) score.textContent = formatScore(game.mode === 'campaign' ? levelScore : game.score);
+  if (scoreLabel) scoreLabel.textContent = game.mode === 'endless' ? '本波总分' : '本关得分';
   if (record) record.hidden = !isRecord;
   if (starsRow) {
     starsRow.hidden = game.mode === 'endless';
