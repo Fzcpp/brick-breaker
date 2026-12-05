@@ -116,6 +116,8 @@ export class Game {
   levelLivesLost = 0;
   levelScoreStart = 0;
   nextLifeAt = 20000;
+  shake = 0;
+  flash = 0;
   muted = false;
   paused = false;
   shield = 0;
@@ -371,14 +373,17 @@ export class Game {
 
   launch(): void {
     if (this.phase !== 'ready' && this.phase !== 'playing') return;
-    const ball = this.balls[0];
-    if (!ball) return;
-    if (!ball.stuck) return;
-    ball.stuck = false;
-    ball.autoLaunch = 0;
-    const angle = rand(-0.18, 0.18);
-    ball.dx = Math.sin(angle) * ball.speed;
-    ball.dy = -Math.cos(angle) * ball.speed;
+    let launched = false;
+    for (const ball of this.balls) {
+      if (!ball.stuck) continue;
+      const angle = rand(-0.18, 0.18);
+      ball.stuck = false;
+      ball.autoLaunch = 0;
+      ball.dx = Math.sin(angle) * ball.speed;
+      ball.dy = -Math.cos(angle) * ball.speed;
+      launched = true;
+    }
+    if (!launched) return;
     if (this.phase === 'ready') this.phase = 'playing';
     this.emit({ type: 'launch' });
   }
@@ -513,6 +518,7 @@ export class Game {
         this.collideBricks(ball, fire);
         this.collidePaddle(ball);
         this.collideBoss(ball);
+        this.avoidHorizontal(ball);
       }
       ball.trail.push({ x: ball.x, y: ball.y });
       if (ball.trail.length > 8) ball.trail.shift();
@@ -538,6 +544,18 @@ export class Game {
         this.loseLife();
       }
     }
+  }
+
+  private avoidHorizontal(ball: Ball): void {
+    const speed = Math.hypot(ball.dx, ball.dy);
+    if (speed < 1) return;
+    const minDy = Math.abs(ball.dx) * Math.tan(0.36);
+    if (Math.abs(ball.dy) >= minDy) return;
+    const sign = ball.dy >= 0 ? 1 : -1;
+    ball.dy = sign * minDy;
+    const len = Math.hypot(ball.dx, ball.dy) || 1;
+    ball.dx = (ball.dx / len) * speed;
+    ball.dy = (ball.dy / len) * speed;
   }
 
   private collideWalls(ball: Ball): void {
@@ -606,6 +624,7 @@ export class Game {
     boss.hp -= 1;
     boss.flash = 0.2;
     this.score += 200;
+    this.shake = Math.max(this.shake, 0.14);
     this.emit({ type: 'bossHit', hp: boss.hp });
     this.spawnParticles(ball.x, ball.y, '#ffb03a', 10);
 
@@ -618,6 +637,8 @@ export class Game {
   private explodeBoss(): void {
     if (!this.boss) return;
     this.score += 3000;
+    this.shake = 0.9;
+    this.flash = 0.36;
     for (let i = 0; i < 80; i += 1) {
       this.spawnParticles(this.boss.x + rand(-120, 120), this.boss.y + rand(-40, 40), '#ff6ad5', 1);
     }
@@ -640,6 +661,7 @@ export class Game {
 
       if (fire) {
         this.damageBrick(brick, 2);
+        this.speedUpBall(ball);
         ball.trail.push({ x: ball.x, y: ball.y });
         if (this.bricks[i]?.alive === false) this.bricks.splice(i, 1);
         continue;
@@ -670,9 +692,19 @@ export class Game {
       ball.x = nearestX + nx * (ball.r + 0.1);
       ball.y = nearestY + ny * (ball.r + 0.1);
       this.damageBrick(brick, 1);
+      this.speedUpBall(ball);
       if (this.bricks[i]?.alive === false) this.bricks.splice(i, 1);
       break;
     }
+  }
+
+  private speedUpBall(ball: Ball): void {
+    const speed = Math.hypot(ball.dx, ball.dy);
+    if (speed < 1) return;
+    const target = Math.min(BASE_SPEED * 1.5, speed * 1.004);
+    ball.dx = (ball.dx / speed) * target;
+    ball.dy = (ball.dy / speed) * target;
+    ball.speed = target;
   }
 
   private damageBrick(brick: Brick, amount: number): void {
@@ -722,6 +754,8 @@ export class Game {
 
   private explodeBrick(source: Brick): void {
     this.emit({ type: 'explosion' });
+    this.shake = Math.max(this.shake, 0.36);
+    this.flash = Math.max(this.flash, 0.1);
     for (const brick of this.bricks) {
       if (!brick.alive || brick === source || brick.kind === 'gold') continue;
       const dx = brick.x + brick.w / 2 - (source.x + source.w / 2);
@@ -985,6 +1019,8 @@ export class Game {
   private loseLife(): void {
     this.lives -= 1;
     this.levelLivesLost += 1;
+    this.shake = 0.45;
+    this.flash = 0.18;
     this.combo = 0;
     this.comboTimer = 0;
     this.powerups = {};
@@ -1036,6 +1072,8 @@ export class Game {
   }
 
   private updateEffects(dt: number): void {
+    this.shake = Math.max(0, this.shake - dt * 2.4);
+    this.flash = Math.max(0, this.flash - dt * 1.6);
     for (let i = this.particles.length - 1; i >= 0; i -= 1) {
       const p = this.particles[i];
       p.life -= dt;

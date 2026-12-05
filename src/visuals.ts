@@ -86,6 +86,13 @@ export function renderGame(ctx: CanvasRenderingContext2D, game: Game): void {
   drawBoss(ctx, game);
   drawParticles(ctx, game);
   drawFloats(ctx, game);
+  if (game.flash > 0) {
+    ctx.save();
+    ctx.globalAlpha = clamp(game.flash, 0, 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, game.W, game.H);
+    ctx.restore();
+  }
   drawServeHint(ctx, game);
 }
 
@@ -496,6 +503,7 @@ function drawBoss(ctx: CanvasRenderingContext2D, game: Game): void {
   ctx.fill();
 
   // 旋转的棱镜环
+  ctx.save();
   ctx.translate(boss.x, boss.y);
   ctx.rotate(game.time * 0.45);
   ctx.strokeStyle = withAlpha('#ffffff', 0.26);

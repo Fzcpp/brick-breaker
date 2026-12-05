@@ -71,6 +71,7 @@ let bannerTimer = 0;
 const keys = new Set<string>();
 let fireHeld = false;
 let last = performance.now();
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function showScreen(name: ScreenName): void {
   currentScreen = name;
@@ -142,6 +143,10 @@ function renderGameFrame(): void {
   ctx.save();
   ctx.translate(ox, oy);
   ctx.scale(scale, scale);
+  if (!reduceMotion && game.shake > 0) {
+    const power = game.shake * 14;
+    ctx.translate((Math.random() * 2 - 1) * power, (Math.random() * 2 - 1) * power);
+  }
   renderGame(ctx, game);
   ctx.restore();
 }
@@ -361,6 +366,7 @@ function buildLevelSelect(): void {
 
 function startCampaign(index: number): void {
   game.startCampaign(index);
+  game.setPaused(false);
   gameStarted = true;
   hideScreens();
   showHud(true);
@@ -377,6 +383,7 @@ function startCampaign(index: number): void {
 
 function startEndless(): void {
   game.startEndless();
+  game.setPaused(false);
   gameStarted = true;
   hideScreens();
   showHud(true);
@@ -618,6 +625,7 @@ function nextStage(): void {
 
 function restartGame(): void {
   game.restart();
+  game.setPaused(false);
   gameStarted = true;
   hideScreens();
   showHud(true);
