@@ -89,6 +89,7 @@ export interface Ball {
   trail: Array<{ x: number; y: number }>;
   perfect: number;
   portalCooldown: number;
+  releaseRamp: number;
 }
 
 export interface Capsule {

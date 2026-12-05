@@ -424,6 +424,7 @@ export class Game {
       trail: [],
       perfect: 0,
       portalCooldown: 0,
+      releaseRamp: 1,
     });
   }
 
@@ -508,11 +509,14 @@ export class Game {
       ball.stuck = false;
       ball.trail.length = 0;
       ball.speed = this.ballBaseSpeed();
-      ball.dx = Math.sin(angle) * ball.speed;
-      ball.dy = -Math.cos(angle) * ball.speed;
+      ball.releaseRamp = 0;
+      const releaseSpeed = ball.speed * 0.52;
+      ball.dx = Math.sin(angle) * releaseSpeed;
+      ball.dy = -Math.cos(angle) * releaseSpeed;
       launched = true;
     }
     if (!launched) return;
+    this.danger = Math.min(this.danger, 0.05);
     if (this.phase === 'ready') this.phase = 'playing';
     this.emit({ type: 'launch' });
   }
@@ -563,7 +567,8 @@ export class Game {
         }
       }
     }
-    this.danger += (target - this.danger) * Math.min(1, dt * 4);
+    const rate = target < this.danger ? 9 : 4;
+    this.danger += (target - this.danger) * Math.min(1, dt * rate);
     if (this.danger < 0.002) this.danger = 0;
   }
 
@@ -678,6 +683,18 @@ export class Game {
       if (ball.perfect > 0) ball.perfect -= dt;
       if (ball.portalCooldown > 0) ball.portalCooldown -= dt;
       if (ball.stuck) continue;
+
+      if (ball.releaseRamp < 1) {
+        ball.releaseRamp = Math.min(1, ball.releaseRamp + dt / 0.5);
+        const eased = 1 - Math.pow(1 - ball.releaseRamp, 3);
+        const desired = ball.speed * (0.52 + 0.48 * eased);
+        const current = Math.hypot(ball.dx, ball.dy);
+        if (current > 1) {
+          ball.dx = (ball.dx / current) * desired;
+          ball.dy = (ball.dy / current) * desired;
+        }
+      }
+
       const fire = (this.powerups.fire ?? 0) > 0;
       const slow = (this.powerups.slow ?? 0) > 0 ? 0.65 : 1;
       const speedScale = slow * this.heightSpeedFactor(ball);
@@ -767,9 +784,12 @@ export class Game {
     const speed = Math.max(this.ballBaseSpeed(), Math.hypot(ball.dx, ball.dy));
     const perfect = Math.abs(offset) < 0.16;
     ball.speed = Math.min(speed * (perfect ? 1.09 : 1.001), BASE_SPEED * 2.2);
-    ball.dx = Math.sin(angle) * ball.speed;
-    ball.dy = -Math.abs(Math.cos(angle) * ball.speed);
+    ball.releaseRamp = 0;
+    const releaseSpeed = ball.speed * 0.55;
+    ball.dx = Math.sin(angle) * releaseSpeed;
+    ball.dy = -Math.abs(Math.cos(angle) * releaseSpeed);
     ball.y = p.y - ball.r - 1;
+    this.danger = Math.min(this.danger, 0.05);
 
     if ((this.powerups.magnet ?? 0) > 0) {
       ball.stuck = true;
@@ -1028,6 +1048,7 @@ export class Game {
         trail: [],
         perfect: 0,
         portalCooldown: 0,
+        releaseRamp: 1,
       });
     }
   }
@@ -1319,6 +1340,7 @@ export class Game {
         trail: [],
         perfect: 0,
         portalCooldown: 0,
+        releaseRamp: 1,
       });
     }
   }
