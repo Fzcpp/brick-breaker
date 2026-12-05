@@ -424,7 +424,6 @@ export class Game {
       trail: [],
       perfect: 0,
       portalCooldown: 0,
-      releaseRamp: 1,
     });
   }
 
@@ -644,10 +643,8 @@ export class Game {
       ball.stuck = false;
       ball.trail.length = 0;
       ball.speed = this.ballBaseSpeed();
-      ball.releaseRamp = 0;
-      const releaseSpeed = ball.speed * 0.52;
-      ball.dx = Math.sin(angle) * releaseSpeed;
-      ball.dy = -Math.cos(angle) * releaseSpeed;
+      ball.dx = Math.sin(angle) * ball.speed;
+      ball.dy = -Math.cos(angle) * ball.speed;
       launched = true;
     }
     if (!launched) return;
@@ -666,19 +663,28 @@ export class Game {
     this.emit({ type: 'laser' });
   }
 
-  private heightSpeedFactor(ball: Ball): number {
-    // 非线性曲线：上半段允许加速，越过中段后减速越来越猛。
+  /**
+   * 空气阻力：离板时给足初速，之后速度连续衰减。
+   * 下行越接近底部，阻力系数越大，形成「收球变慢」的手感。
+   */
+  private applyAirDrag(ball: Ball, dt: number): void {
     const depth = clamp(ball.y / H, 0, 1);
-    const pivot = 0.45;
-    let byHeight: number;
-    if (depth <= pivot) {
-      byHeight = 1.2 - (depth / pivot) * 0.2;
-    } else {
-      const t = (depth - pivot) / (1 - pivot);
-      byHeight = 1 - Math.pow(t, 2.1) * 0.62;
+    const fall = ball.dy > 0
+      ? Math.pow(clamp((depth - 0.42) / 0.58, 0, 1), 1.7)
+      : 0;
+    const speed = Math.hypot(ball.dx, ball.dy);
+    const drag = 0.12 + fall * 0.9 + speed * 0.00012;
+    const factor = Math.exp(-drag * dt);
+    ball.dx *= factor;
+    ball.dy *= factor;
+
+    const minSpeed = this.ballBaseSpeed() * 0.35;
+    const current = Math.hypot(ball.dx, ball.dy);
+    if (current > 0.1 && current < minSpeed) {
+      const scale = minSpeed / current;
+      ball.dx *= scale;
+      ball.dy *= scale;
     }
-    const downward = clamp(ball.dy / 110, 0, 1);
-    return 1 + (byHeight - 1) * downward;
   }
 
   get timeScale(): number {
@@ -819,20 +825,11 @@ export class Game {
       if (ball.portalCooldown > 0) ball.portalCooldown -= dt;
       if (ball.stuck) continue;
 
-      if (ball.releaseRamp < 1) {
-        ball.releaseRamp = Math.min(1, ball.releaseRamp + dt / 0.5);
-        const eased = 1 - Math.pow(1 - ball.releaseRamp, 3);
-        const desired = ball.speed * (0.52 + 0.48 * eased);
-        const current = Math.hypot(ball.dx, ball.dy);
-        if (current > 1) {
-          ball.dx = (ball.dx / current) * desired;
-          ball.dy = (ball.dy / current) * desired;
-        }
-      }
+      this.applyAirDrag(ball, dt);
 
       const fire = (this.powerups.fire ?? 0) > 0;
       const slow = (this.powerups.slow ?? 0) > 0 ? 0.65 : 1;
-      const speedScale = slow * this.heightSpeedFactor(ball);
+      const speedScale = slow;
       let remaining = Math.hypot(ball.dx * speedScale, ball.dy * speedScale) * dt;
       const nx = ball.dx * speedScale;
       const ny = ball.dy * speedScale;
@@ -919,10 +916,8 @@ export class Game {
     const speed = Math.max(this.ballBaseSpeed(), Math.hypot(ball.dx, ball.dy));
     const perfect = Math.abs(offset) < 0.16;
     ball.speed = Math.min(speed * (perfect ? 1.09 : 1.001), BASE_SPEED * 2.2);
-    ball.releaseRamp = 0;
-    const releaseSpeed = ball.speed * 0.55;
-    ball.dx = Math.sin(angle) * releaseSpeed;
-    ball.dy = -Math.abs(Math.cos(angle) * releaseSpeed);
+    ball.dx = Math.sin(angle) * ball.speed;
+    ball.dy = -Math.abs(Math.cos(angle) * ball.speed);
     ball.y = p.y - ball.r - 1;
     this.danger = Math.min(this.danger, 0.05);
 
@@ -1183,8 +1178,7 @@ export class Game {
         trail: [],
         perfect: 0,
         portalCooldown: 0,
-        releaseRamp: 1,
-      });
+        });
     }
   }
 
@@ -1475,8 +1469,7 @@ export class Game {
         trail: [],
         perfect: 0,
         portalCooldown: 0,
-        releaseRamp: 1,
-      });
+        });
     }
   }
 
