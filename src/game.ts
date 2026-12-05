@@ -472,8 +472,10 @@ export class Game {
     this.emit({ type: 'laser' });
   }
 
-  private heightSpeedFactor(y: number): number {
-    return 0.86 + 0.3 * (1 - clamp(y / H, 0, 1));
+  private heightSpeedFactor(ball: Ball): number {
+    const byHeight = 0.86 + 0.3 * (1 - clamp(ball.y / H, 0, 1));
+    const downward = clamp(ball.dy / 140, 0, 1);
+    return 1 + (byHeight - 1) * downward;
   }
 
   get timeScale(): number {
@@ -483,13 +485,13 @@ export class Game {
   private updateDanger(dt: number): void {
     let target = 0;
     if (this.phase === 'playing' || this.phase === 'ready') {
-      const active = this.balls.filter((ball) => !ball.stuck);
-      if (active.length > 0) {
-        const lowest = active.reduce((max, ball) => Math.max(max, ball.y), 0);
+      const falling = this.balls.filter((ball) => !ball.stuck && ball.dy > 0);
+      if (falling.length > 0) {
+        const lowest = falling.reduce((max, ball) => Math.max(max, ball.y), 0);
         target = clamp((lowest - H * 0.5) / (H * 0.5), 0, 1) * 0.85;
+        if (this.lives <= 1) target = Math.min(1, target + 0.25);
+        else if (this.lives === 2) target = Math.min(1, target + 0.1);
       }
-      if (this.lives <= 1) target = Math.max(target, 0.4);
-      else if (this.lives === 2) target = Math.max(target, 0.18);
       for (const orb of this.orbs) {
         if (orb.y > H * 0.55 && Math.abs(orb.x - this.paddle.x) < this.paddle.w / 2 + 130) {
           target = Math.max(target, 0.6);
@@ -622,7 +624,7 @@ export class Game {
       if (ball.stuck) continue;
       const fire = (this.powerups.fire ?? 0) > 0;
       const slow = (this.powerups.slow ?? 0) > 0 ? 0.65 : 1;
-      const speedScale = slow * this.heightSpeedFactor(ball.y);
+      const speedScale = slow * this.heightSpeedFactor(ball);
       let remaining = Math.hypot(ball.dx * speedScale, ball.dy * speedScale) * dt;
       const nx = ball.dx * speedScale;
       const ny = ball.dy * speedScale;
