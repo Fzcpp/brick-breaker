@@ -1,0 +1,17 @@
+{
+  "$schema": "https://fzcpp.github.io/lowpoly-game/lowpoly.schema.json",
+  "id": "brick-breaker",
+  "title": "打砖块",
+  "subtitle": "BRICK BREAKER · 霓虹弹球",
+  "description": "守住底线，把整面砖墙敲成碎片。十二关三世界，胶囊强化、连击爆分，最终迎战棱镜核心；无尽模式看看你能撑到第几波。",
+  "tags": ["打砖块", "街机", "连击", "单人"],
+  "status": "playable",
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "accent": "#ffb03a",
+  "featured": false,
+  "order": 40,
+  "players": "1 人",
+  "genre": "打砖块",
+  "repo": "https://github.com/Fzcpp/brick-breaker"
+}

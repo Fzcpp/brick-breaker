@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#05080f"/>
+      <stop offset="0.55" stop-color="#0a1424"/>
+      <stop offset="1" stop-color="#05070d"/>
+    </linearGradient>
+    <linearGradient id="brick1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5de8ff"/>
+      <stop offset="1" stop-color="#1f6f8f"/>
+    </linearGradient>
+    <linearGradient id="brick2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffcf6a"/>
+      <stop offset="1" stop-color="#b06a1b"/>
+    </linearGradient>
+    <linearGradient id="brick3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7ad5"/>
+      <stop offset="1" stop-color="#8c2a72"/>
+    </linearGradient>
+    <linearGradient id="paddle" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffb03a"/>
+      <stop offset="0.5" stop-color="#ffe0a0"/>
+      <stop offset="1" stop-color="#ff8a1a"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="0.35" cy="0.3" r="0.7">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.35" stop-color="#9de8ff"/>
+      <stop offset="1" stop-color="#1667a8"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5de8ff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#5de8ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <ellipse cx="800" cy="450" rx="620" ry="360" fill="url(#glow)"/>
+
+  <g opacity="0.35" stroke="#1e3b57" stroke-width="1">
+    <path d="M0 150H1600M0 300H1600M0 450H1600M0 600H1600M0 750H1600"/>
+    <path d="M200 0V900M400 0V900M600 0V900M800 0V900M1000 0V900M1200 0V900M1400 0V900"/>
+  </g>
+
+  <g transform="translate(330 180)">
+    <g fill="url(#brick1)" stroke="#0b1a2a" stroke-width="6">
+      <rect x="0" y="0" width="140" height="58" rx="8"/>
+      <rect x="156" y="0" width="140" height="58" rx="8"/>
+      <rect x="312" y="0" width="140" height="58" rx="8"/>
+      <rect x="468" y="0" width="140" height="58" rx="8"/>
+      <rect x="624" y="0" width="140" height="58" rx="8"/>
+      <rect x="780" y="0" width="140" height="58" rx="8"/>
+      <rect x="78" y="74" width="140" height="58" rx="8"/>
+      <rect x="234" y="74" width="140" height="58" rx="8"/>
+      <rect x="390" y="74" width="140" height="58" rx="8"/>
+      <rect x="546" y="74" width="140" height="58" rx="8"/>
+      <rect x="702" y="74" width="140" height="58" rx="8"/>
+      <rect x="858" y="74" width="62" height="58" rx="8"/>
+    </g>
+    <g fill="url(#brick2)" stroke="#0b1a2a" stroke-width="6">
+      <rect x="0" y="148" width="140" height="58" rx="8"/>
+      <rect x="312" y="148" width="140" height="58" rx="8"/>
+      <rect x="624" y="148" width="140" height="58" rx="8"/>
+      <rect x="78" y="222" width="140" height="58" rx="8"/>
+      <rect x="234" y="222" width="140" height="58" rx="8"/>
+      <rect x="468" y="222" width="140" height="58" rx="8"/>
+      <rect x="780" y="222" width="140" height="58" rx="8"/>
+    </g>
+    <g fill="url(#brick3)" stroke="#0b1a2a" stroke-width="6">
+      <rect x="156" y="148" width="140" height="58" rx="8"/>
+      <rect x="468" y="148" width="140" height="58" rx="8"/>
+      <rect x="780" y="148" width="140" height="58" rx="8"/>
+      <rect x="390" y="222" width="62" height="58" rx="8"/>
+      <rect x="624" y="222" width="140" height="58" rx="8"/>
+    </g>
+  </g>
+
+  <g transform="translate(700 690)">
+    <rect x="-150" y="0" width="300" height="34" rx="17" fill="url(#paddle)"/>
+    <rect x="-120" y="8" width="240" height="8" rx="4" fill="#fff" opacity="0.35"/>
+  </g>
+
+  <circle cx="700" cy="560" r="34" fill="url(#ball)"/>
+  <circle cx="690" cy="548" r="9" fill="#fff" opacity="0.75"/>
+
+  <g opacity="0.5" fill="#5de8ff">
+    <circle cx="500" cy="610" r="4"/>
+    <circle cx="560" cy="640" r="3"/>
+    <circle cx="860" cy="600" r="4"/>
+    <circle cx="910" cy="630" r="3"/>
+    <circle cx="780" cy="520" r="2.5"/>
+  </g>
+
+  <text x="800" y="110" text-anchor="middle" fill="#ffb03a"
+    font-family="'Arial Black','Microsoft YaHei',sans-serif" font-size="46" letter-spacing="18">LOWPOLY ARCADE</text>
+  <text x="800" y="830" text-anchor="middle" fill="#edf5fa"
+    font-family="'Arial Black','Microsoft YaHei',sans-serif" font-size="96" letter-spacing="8">打砖块</text>
+  <text x="800" y="870" text-anchor="middle" fill="#8fa3b8"
+    font-family="'Bahnschrift','Microsoft YaHei',sans-serif" font-size="24" letter-spacing="12">BRICK BREAKER · 霓虹弹球</text>
+</svg>
