@@ -741,27 +741,26 @@ export class Game {
   }
 
   /**
-   * 空气阻力只在「下行 + 下半场」生效：
-   * 上半场保持高速弹跳，越接近挡板阻力越强，形成稳稳接住的手感。
+   * 控球区：下行进入下半场后，短时间线性减到固定速度，然后匀速巡航。
+   * 这样玩家有稳定时间窗选择挡板落点，而不是越往下越拖沓。
    */
   private applyAirDrag(ball: Ball, dt: number): void {
     if (ball.dy <= 0) return;
     const depth = clamp(ball.y / H, 0, 1);
     if (depth < 0.5) return;
 
-    const t = (depth - 0.5) / 0.5;
-    const drag = Math.pow(t, 2.3) * 6.8 + t * 0.22;
-    const factor = Math.exp(-drag * dt);
-    ball.dx *= factor;
-    ball.dy *= factor;
+    const base = this.ballBaseSpeed();
+    const target = base * 0.34;
+    const speed = Math.hypot(ball.dx, ball.dy);
+    if (speed < 0.1) return;
 
-    const minSpeed = this.ballBaseSpeed() * 0.22;
-    const current = Math.hypot(ball.dx, ball.dy);
-    if (current > 0.1 && current < minSpeed) {
-      const scale = minSpeed / current;
-      ball.dx *= scale;
-      ball.dy *= scale;
-    }
+    const next = speed > target
+      ? Math.max(target, speed - base * 2.4 * dt)
+      : Math.min(target, speed + base * 1.2 * dt);
+    if (Math.abs(next - speed) < 0.001) return;
+    const scale = next / speed;
+    ball.dx *= scale;
+    ball.dy *= scale;
   }
 
   get timeScale(): number {
@@ -774,10 +773,12 @@ export class Game {
       const falling = this.balls.filter((ball) => !ball.stuck && ball.dy > 0);
       if (falling.length > 0) {
         const lowest = falling.reduce((max, ball) => Math.max(max, ball.y), 0);
-        const depth = clamp((lowest - H * 0.55) / (H * 0.45), 0, 1);
-        target = Math.pow(depth, 1.8) * 0.95;
-        if (this.lives <= 1) target = Math.min(1, target + 0.2);
-        else if (this.lives === 2) target = Math.min(1, target + 0.08);
+        if (lowest >= H * 0.5) {
+          // 控球区内保持固定慢镜，保证屏幕上是匀速巡航。
+          target = 0.55;
+          if (this.lives <= 1) target += 0.15;
+          else if (this.lives === 2) target += 0.05;
+        }
       }
       for (const orb of this.orbs) {
         if (orb.y > H * 0.55 && Math.abs(orb.x - this.paddle.x) < this.paddle.w / 2 + 130) {
@@ -785,7 +786,7 @@ export class Game {
         }
       }
     }
-    const rate = target < this.danger ? 9 : 4;
+    const rate = target < this.danger ? 9 : 7;
     this.danger += (target - this.danger) * Math.min(1, dt * rate);
     if (this.danger < 0.002) this.danger = 0;
   }
