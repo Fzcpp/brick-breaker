@@ -750,12 +750,12 @@ export class Game {
     if (depth < 0.5) return;
 
     const t = (depth - 0.5) / 0.5;
-    const drag = Math.pow(t, 2.4) * 4.6 + t * 0.18;
+    const drag = Math.pow(t, 2.3) * 6.8 + t * 0.22;
     const factor = Math.exp(-drag * dt);
     ball.dx *= factor;
     ball.dy *= factor;
 
-    const minSpeed = this.ballBaseSpeed() * 0.28;
+    const minSpeed = this.ballBaseSpeed() * 0.22;
     const current = Math.hypot(ball.dx, ball.dy);
     if (current > 0.1 && current < minSpeed) {
       const scale = minSpeed / current;
