@@ -76,6 +76,7 @@ export function renderAttract(
 export function renderGame(ctx: CanvasRenderingContext2D, game: Game): void {
   const theme = game.theme;
   drawBackground(ctx, game, theme);
+  drawControlZone(ctx, game);
   drawAim(ctx, game);
   drawBricks(ctx, game, theme);
   drawPaddle(ctx, game, theme);
@@ -837,9 +838,10 @@ function drawAim(ctx: CanvasRenderingContext2D, game: Game): void {
   const path = game.getAimPath();
   if (!path) return;
   const color = game.overheat ? '#ff7a2f' : '#ffe066';
+  const inControl = game.balls.some((ball) => !ball.stuck && ball.dy > 0 && ball.y > game.H * 0.5);
   ctx.save();
 
-  ctx.globalAlpha = 0.38;
+  ctx.globalAlpha = inControl ? 0.58 : 0.38;
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.7;
   ctx.setLineDash([7, 9]);
@@ -906,6 +908,28 @@ function drawRings(ctx: CanvasRenderingContext2D, game: Game): void {
   }
 }
 
+function drawControlZone(ctx: CanvasRenderingContext2D, game: Game): void {
+  if (game.phase !== 'playing') return;
+  if (!game.balls.some((ball) => !ball.stuck)) return;
+  const y = game.H * 0.5;
+  ctx.save();
+  ctx.globalAlpha = 0.16;
+  ctx.strokeStyle = game.theme.accent2;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 14]);
+  ctx.beginPath();
+  ctx.moveTo(44, y);
+  ctx.lineTo(game.W - 44, y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = game.theme.accent2;
+  ctx.font = '700 10px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('控球区 · 下行减速', game.W - 48, y - 8);
+  ctx.restore();
+}
+
 function drawOverheatEdge(ctx: CanvasRenderingContext2D, game: Game): void {
   if (!game.overheat) return;
   const pulse = 0.35 + Math.sin(game.worldTime * 8) * 0.12;
@@ -950,9 +974,9 @@ function drawDanger(ctx: CanvasRenderingContext2D, game: Game): void {
   if (intensity > 0.15) {
     ctx.globalAlpha = clamp(intensity, 0, 1);
     ctx.fillStyle = '#ff9a9a';
-    ctx.font = '700 13px "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`时间 ×${game.timeScale.toFixed(2)}`, game.W / 2, game.H - 128);
+    ctx.font = '700 12px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`时间 ×${game.timeScale.toFixed(2)}`, 62, game.H - 30);
   }
   ctx.restore();
 }

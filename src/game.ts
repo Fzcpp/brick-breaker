@@ -750,12 +750,12 @@ export class Game {
     if (depth < 0.5) return;
 
     const t = (depth - 0.5) / 0.5;
-    const drag = Math.pow(t, 1.7) * 2.1 + t * 0.15;
+    const drag = Math.pow(t, 2.4) * 4.6 + t * 0.18;
     const factor = Math.exp(-drag * dt);
     ball.dx *= factor;
     ball.dy *= factor;
 
-    const minSpeed = this.ballBaseSpeed() * 0.35;
+    const minSpeed = this.ballBaseSpeed() * 0.28;
     const current = Math.hypot(ball.dx, ball.dy);
     if (current > 0.1 && current < minSpeed) {
       const scale = minSpeed / current;
@@ -1010,9 +1010,19 @@ export class Game {
     this.spawnParticles(ball.x, p.y - 2, perfect ? '#ffe066' : this.theme.accent, perfect ? 14 : 7, 'spark', 240);
     if (perfect) {
       ball.perfect = 0.5;
-      this.score += 30;
-      this.comboTimer = Math.max(this.comboTimer, 5.5);
+      this.score += 50;
+      this.comboTimer = Math.max(this.comboTimer, 6.5);
       this.addRing(ball.x, p.y, 48, '#ffe066', 3, 0.35);
+      this.floats.push({
+        x: ball.x,
+        y: p.y - 18,
+        text: '完美',
+        color: '#ffe066',
+        size: 17,
+        life: 0.55,
+        maxLife: 0.55,
+        vy: -42,
+      });
       this.emit({ type: 'perfect', x: ball.x, y: p.y });
     }
     this.emit({ type: 'paddle' });
