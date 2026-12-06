@@ -6,7 +6,9 @@ import {
   FloatText,
   LevelDef,
   Mode,
+  MotionSpec,
   Orb,
+  Phase2Spec,
   Particle,
   Phase,
   PowerKind,
@@ -54,6 +56,7 @@ export type GameEvent =
   | { type: 'phase2'; label: string }
   | { type: 'bossPhase'; phase: number }
   | { type: 'combo'; combo: number }
+  | { type: 'stage'; index: number; label: string; total: number }
   | { type: 'levelClear' }
   | { type: 'gameOver' }
   | { type: 'victory' };
@@ -96,6 +99,12 @@ export class Game {
   wave = 1;
   level: LevelDef = LEVELS[0];
   theme: WorldTheme = WORLD_THEMES[0];
+  stageIndex = 0;
+  stageCount = 1;
+  stageLabel = '';
+  currentMotion: MotionSpec | undefined;
+  currentPhase2: Phase2Spec | undefined;
+  pendingStage = false;
 
   paddle: Paddle = {
     x: W / 2,
@@ -250,24 +259,57 @@ export class Game {
   private loadLevel(index: number): void {
     this.level = LEVELS[index];
     this.theme = WORLD_THEMES[this.level.world] ?? WORLD_THEMES[0];
-    this.resetBoard();
+    this.stageIndex = 0;
+    this.stageCount = this.level.stages?.length ?? 1;
+    this.stageLabel = this.level.stages?.[0]?.label ?? '';
+    this.currentMotion = this.level.stages?.[0]?.motion ?? this.level.motion;
+    this.currentPhase2 = this.level.stages?.[0]?.phase2 ?? this.level.phase2;
+    this.resetBoard(false);
     this.levelScoreStart = this.score;
-    this.buildBricks(this.level.rows);
-    this.initialBreakable = this.bricks.filter((b) => b.kind !== 'gold' && b.kind !== 'portal').length;
-    if (this.level.boss) this.spawnBoss(this.level.bossHp ?? 45);
+    this.buildCurrentStage();
   }
 
   private loadEndlessWave(): void {
     this.level = generateEndlessWave(this.wave, this.seed);
     this.theme = WORLD_THEMES[this.level.world] ?? WORLD_THEMES[0];
-    this.resetBoard();
+    this.stageIndex = 0;
+    this.stageCount = 1;
+    this.stageLabel = '';
+    this.currentMotion = this.level.motion;
+    this.currentPhase2 = this.level.phase2;
+    this.resetBoard(false);
     this.levelScoreStart = this.score;
-    this.buildBricks(this.level.rows);
-    this.initialBreakable = this.bricks.filter((b) => b.kind !== 'gold' && b.kind !== 'portal').length;
-    if (this.level.boss) this.spawnBoss(this.level.bossHp ?? 45);
+    this.buildCurrentStage();
   }
 
-  private resetBoard(): void {
+  private buildCurrentStage(): void {
+    const stage = this.level.stages?.[this.stageIndex];
+    this.currentMotion = stage?.motion ?? this.level.motion;
+    this.currentPhase2 = stage?.phase2 ?? this.level.phase2;
+    const rows = stage?.rows ?? this.level.rows;
+    this.buildBricks(rows);
+    this.initialBreakable = this.bricks.filter((b) => b.kind !== 'gold' && b.kind !== 'portal').length;
+    const boss = stage?.boss ?? this.level.boss;
+    if (boss) this.spawnBoss(stage?.bossHp ?? this.level.bossHp ?? 45);
+  }
+
+  private advanceStage(): void {
+    const stages = this.level.stages;
+    if (!stages || this.stageIndex >= stages.length - 1) return;
+    this.stageIndex += 1;
+    this.stageLabel = stages[this.stageIndex]?.label ?? '';
+    this.resetBoard(true);
+    this.buildCurrentStage();
+    this.phase = 'ready';
+    this.emit({
+      type: 'stage',
+      index: this.stageIndex,
+      label: this.stageLabel,
+      total: this.stageCount,
+    });
+  }
+
+  private resetBoard(preserveLevelStats = false): void {
     this.bricks = [];
     this.balls = [];
     this.capsules = [];
@@ -290,15 +332,16 @@ export class Game {
     this.paddle.vx = 0;
     this.combo = 0;
     this.comboTimer = 0;
-    this.maxCombo = 0;
+    this.maxCombo = preserveLevelStats ? this.maxCombo : 0;
     this.shield = 0;
     this.laserCooldown = 0;
-    this.levelLivesLost = 0;
+    if (!preserveLevelStats) this.levelLivesLost = 0;
     this.powerups = {};
     this.clearTimer = 0;
     this.clearAnnounced = false;
+    this.pendingStage = false;
     this.pendingVictory = false;
-    this.time = 0;
+    if (!preserveLevelStats) this.time = 0;
     this.worldTime = 0;
     this.dropCounter = 0;
     this.lastDrop = null;
@@ -378,9 +421,9 @@ export class Game {
           brick.timer = 9;
         }
 
-        if (this.level.motion) {
-          brick.motion = this.level.motion.amp;
-          brick.motionSpeed = this.level.motion.speed;
+        if (this.currentMotion) {
+          brick.motion = this.currentMotion.amp;
+          brick.motionSpeed = this.currentMotion.speed;
           brick.motionPhase = row * 0.5;
         }
         this.bricks.push(brick);
@@ -828,10 +871,13 @@ export class Game {
       this.accumulator = 0;
       this.updateEffects(frame);
       if (this.phase === 'clearing') {
-        this.clearTimer -= frame;
+        this.clearTimer -= real;
         if (this.clearTimer <= 0 && !this.clearAnnounced) {
           this.clearAnnounced = true;
-          if (this.pendingVictory) {
+          if (this.pendingStage) {
+            this.pendingStage = false;
+            this.advanceStage();
+          } else if (this.pendingVictory) {
             this.phase = 'victory';
             this.emit({ type: 'victory' });
           } else {
@@ -1604,7 +1650,7 @@ export class Game {
 
     if (
       !this.phase2Triggered
-      && this.level.phase2
+      && this.currentPhase2
       && !bossAlive
       && breakable.length > 0
       && this.initialBreakable > 0
@@ -1615,8 +1661,15 @@ export class Game {
 
     if (!breakable.length && !bossAlive) {
       this.phase = 'clearing';
-      this.clearTimer = 1.2;
       this.clearAnnounced = false;
+      if (this.level.stages && this.stageIndex < this.stageCount - 1) {
+        this.pendingStage = true;
+        this.pendingVictory = false;
+        this.clearTimer = 1.1;
+        this.slowmo = 0.5;
+        return;
+      }
+      this.clearTimer = 1.2;
       this.slowmo = 0.8;
       this.score += 2000;
       if (this.levelLivesLost === 0) this.score += 1000;
@@ -1625,7 +1678,7 @@ export class Game {
 
   private triggerPhase2(): void {
     this.phase2Triggered = true;
-    const spec = this.level.phase2!;
+    const spec = this.currentPhase2!;
     if (spec.armor) {
       for (const brick of this.bricks) {
         if (!brick.alive || brick.kind !== 'silver') continue;
@@ -1736,6 +1789,9 @@ export class Game {
     lives: number;
     combo: number;
     levelName: string;
+    stageLabel: string;
+    stageIndex: number;
+    stageCount: number;
     mode: Mode;
     wave: number;
     bossHp: number | null;
@@ -1759,6 +1815,9 @@ export class Game {
       lives: this.lives,
       combo: this.combo,
       levelName: this.level.name,
+      stageLabel: this.stageLabel,
+      stageIndex: this.stageIndex,
+      stageCount: this.stageCount,
       mode: this.mode,
       wave: this.wave,
       bossHp: this.boss && this.boss.alive ? this.boss.hp : null,

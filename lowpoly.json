@@ -3,7 +3,7 @@
   "id": "brick-breaker",
   "title": "打砖块",
   "subtitle": "BRICK BREAKER · 霓虹弹球",
-  "description": "守住底线，把整面砖墙敲成碎片。十二关三世界，胶囊强化、连击爆分，最终迎战棱镜核心；无尽模式看看你能撑到第几波。",
+  "description": "守住底线，把整面砖墙敲成碎片。第一关热身，第二关以破阵、过载、核心三阶段叠加全部机制，难度陡增；另有无尽与每日挑战。",
   "tags": ["打砖块", "街机", "连击", "单人"],
   "status": "playable",
   "entry": "index.html",

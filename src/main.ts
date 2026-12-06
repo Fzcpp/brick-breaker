@@ -65,6 +65,9 @@ interface AchieveContext {
 }
 
 const save: SaveData = { ...DEFAULT_SAVE, ...readStorage(SAVE_KEY, DEFAULT_SAVE) };
+save.unlocked = clamp(save.unlocked, 0, LEVELS.length - 1);
+save.stars = Array.from({ length: LEVELS.length }, (_, index) => save.stars[index] ?? 0);
+save.bestLevels = Array.from({ length: LEVELS.length }, (_, index) => save.bestLevels[index] ?? 0);
 const audio = new AudioEngine(Boolean(save.muted));
 
 const $ = <T extends Element>(selector: string): T | null =>
@@ -267,9 +270,10 @@ function updateHud(): void {
 
   const level = $('#hud-level') as HTMLElement | null;
   if (level) {
-    level.textContent = hud.mode === 'endless'
-      ? `无尽回廊 · 第 ${hud.wave} 波`
-      : `${WORLD_THEMES[game.level.world]?.name ?? ''} · ${hud.levelName}`;
+    const stage = hud.stageLabel ? ` · ${hud.stageLabel}` : '';
+    level.textContent = hud.mode === 'endless' || hud.mode === 'daily'
+      ? `${hud.mode === 'daily' ? '每日挑战' : '无尽回廊'} · 第 ${hud.wave} 波`
+      : `${WORLD_THEMES[game.level.world]?.name ?? ''} · ${hud.levelName}${stage}`;
   }
 
   const bestValue = hud.mode === 'endless'
@@ -398,7 +402,7 @@ function updateSoundUi(): void {
 function updateTitle(): void {
   const stars = save.stars.reduce((sum, value) => sum + (value ?? 0), 0);
   const progress = $('#title-progress');
-  if (progress) progress.textContent = `${stars} / 36 星`;
+  if (progress) progress.textContent = `${stars} / ${LEVELS.length * 3} 星`;
   const note = $('#title-campaign-note');
   if (note) {
     if (save.unlocked >= LEVELS.length - 1 && (save.stars[LEVELS.length - 1] ?? 0) > 0) {
@@ -521,7 +525,7 @@ function buildLevelSelect(): void {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'level-card';
-    if (level.boss) button.classList.add('is-boss');
+    if (level.boss || level.stages?.some((stage) => stage.boss)) button.classList.add('is-boss');
     if (!unlocked) button.classList.add('is-locked');
     button.disabled = !unlocked;
     button.innerHTML = `
@@ -544,7 +548,8 @@ function startCampaign(index: number): void {
   hideScreens();
   showHud(true);
   const theme = WORLD_THEMES[game.level.world] ?? WORLD_THEMES[0];
-  showBanner(`${theme.name} · ${theme.en}`, `${String(index + 1).padStart(2, '0')} ${game.level.name}`);
+  const stage = game.stageLabel ? ` · ${game.stageLabel}` : '';
+  showBanner(`${theme.name} · ${theme.en}`, `${String(index + 1).padStart(2, '0')} ${game.level.name}${stage}`);
   audio.ensure().then(() => {
     audio.setWorld(game.level.world);
     audio.startMusic(game.level.world);
@@ -745,15 +750,16 @@ function onGameOver(): void {
 }
 
 function onVictory(): void {
+  const stars = game.getStars();
   save.unlocked = LEVELS.length - 1;
-  save.stars[LEVELS.length - 1] = Math.max(3, save.stars[LEVELS.length - 1] ?? 0);
+  save.stars[LEVELS.length - 1] = Math.max(stars, save.stars[LEVELS.length - 1] ?? 0);
   save.bestLevels[LEVELS.length - 1] = Math.max(save.bestLevels[LEVELS.length - 1] ?? 0, game.score);
   checkAchievements({
     cleared: true,
     perfects: session.perfects,
     maxCombo: game.maxCombo,
     overheated: session.overheated,
-    stars: 3,
+    stars,
     deathless: game.levelLivesLost === 0,
     portals: session.portals,
     bombs: session.bombs,
@@ -838,6 +844,15 @@ function handleGameEvent(event: { type: string; [key: string]: unknown }): void 
     case 'combo':
       audio.playCombo(Number(event.combo ?? 0));
       break;
+    case 'stage': {
+      const index = Number(event.index ?? 0);
+      const total = Number(event.total ?? 1);
+      audio.playPhase2();
+      showBanner('阶段推进', `${index + 1} / ${total} · ${String(event.label ?? '')}`);
+      showToast(`进入阶段 ${index + 1} / ${total}：${String(event.label ?? '')}`);
+      updateHud();
+      break;
+    }
     case 'overheat': {
       const active = Boolean(event.active);
       session.overheated = session.overheated || active;
@@ -884,7 +899,8 @@ function nextStage(): void {
     }
     game.nextLevel();
     const theme = WORLD_THEMES[game.level.world] ?? WORLD_THEMES[0];
-    showBanner(`${theme.name} · ${theme.en}`, `${String(game.levelIndex + 1).padStart(2, '0')} ${game.level.name}`);
+    const stage = game.stageLabel ? ` · ${game.stageLabel}` : '';
+    showBanner(`${theme.name} · ${theme.en}`, `${String(game.levelIndex + 1).padStart(2, '0')} ${game.level.name}${stage}`);
     audio.setWorld(game.level.world);
   } else {
     game.nextWave();
@@ -905,9 +921,10 @@ function restartGame(): void {
   hideScreens();
   showHud(true);
   const theme = WORLD_THEMES[game.level.world] ?? WORLD_THEMES[0];
+  const stage = game.stageLabel ? ` · ${game.stageLabel}` : '';
   showBanner(
     game.mode === 'endless' ? '无尽回廊 · ENDLESS' : `${theme.name} · ${theme.en}`,
-    game.mode === 'endless' ? `第 ${game.wave} 波` : `${String(game.levelIndex + 1).padStart(2, '0')} ${game.level.name}`,
+    game.mode === 'endless' ? `第 ${game.wave} 波` : `${String(game.levelIndex + 1).padStart(2, '0')} ${game.level.name}${stage}`,
   );
   audio.ensure().then(() => {
     audio.setWorld(game.level.world);

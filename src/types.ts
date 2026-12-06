@@ -37,6 +37,21 @@ export interface MotionSpec {
   speed: number;
 }
 
+export interface Phase2Spec {
+  motion?: MotionSpec;
+  armor?: boolean;
+  label: string;
+}
+
+export interface LevelStage {
+  label: string;
+  rows: string[];
+  motion?: MotionSpec;
+  phase2?: Phase2Spec;
+  boss?: boolean;
+  bossHp?: number;
+}
+
 export interface LevelDef {
   id: number;
   world: number;
@@ -47,10 +62,11 @@ export interface LevelDef {
   speed: number;
   hint?: string;
   motion?: MotionSpec;
-  phase2?: { motion?: MotionSpec; armor?: boolean; label: string };
+  phase2?: Phase2Spec;
   boss?: boolean;
   bossHp?: number;
   seed?: number;
+  stages?: LevelStage[];
 }
 
 export interface Brick {
