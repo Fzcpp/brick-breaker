@@ -196,12 +196,14 @@ function drawBricks(ctx: CanvasRenderingContext2D, game: Game, theme: WorldTheme
     ctx.save();
 
     if (special) {
-      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, w * 0.7);
+      const radius = w * 0.75;
+      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, radius);
       glow.addColorStop(0, withAlpha(color, 0.22 * pulse));
-      glow.addColorStop(0.6, withAlpha(color, 0.05));
+      glow.addColorStop(0.4, withAlpha(color, 0.09 * pulse));
+      glow.addColorStop(0.72, withAlpha(color, 0.025 * pulse));
       glow.addColorStop(1, withAlpha(color, 0));
       ctx.fillStyle = glow;
-      ctx.fillRect(cx - w * 0.7, cy - h * 1.5, w * 1.4, h * 3);
+      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
     }
 
     ctx.globalAlpha = 0.5;
@@ -414,11 +416,15 @@ function drawPaddle(ctx: CanvasRenderingContext2D, game: Game, theme: WorldTheme
   ctx.scale(scale, scale);
   ctx.translate(-p.x, -(p.y + p.h / 2));
 
-  const glow = ctx.createRadialGradient(p.x, p.y + p.h, 4, p.x, p.y + p.h, p.w * 0.75);
-  glow.addColorStop(0, withAlpha(theme.accent, 0.26 + flash * 0.5));
+  const glowRadius = p.w * 0.8;
+  const glowCenterY = p.y + p.h / 2;
+  const glow = ctx.createRadialGradient(p.x, glowCenterY, 4, p.x, glowCenterY, glowRadius);
+  glow.addColorStop(0, withAlpha(theme.accent, 0.28 + flash * 0.5));
+  glow.addColorStop(0.32, withAlpha(theme.accent, 0.12));
+  glow.addColorStop(0.65, withAlpha(theme.accent, 0.035));
   glow.addColorStop(1, withAlpha(theme.accent, 0));
   ctx.fillStyle = glow;
-  ctx.fillRect(p.x - p.w, p.y - p.h, p.w * 2, p.h * 6);
+  ctx.fillRect(p.x - glowRadius, glowCenterY - glowRadius, glowRadius * 2, glowRadius * 2);
 
   const gradient = ctx.createLinearGradient(x, p.y, x, p.y + p.h);
   gradient.addColorStop(0, '#ffffff');
@@ -656,12 +662,14 @@ function drawBoss(ctx: CanvasRenderingContext2D, game: Game): void {
   const y = boss.y - boss.h / 2;
   ctx.save();
 
-  const aura = ctx.createRadialGradient(boss.x, boss.y, 10, boss.x, boss.y, boss.w * 0.65);
+  const auraRadius = boss.w * 0.65;
+  const aura = ctx.createRadialGradient(boss.x, boss.y, 10, boss.x, boss.y, auraRadius);
   aura.addColorStop(0, withAlpha(core, 0.32));
-  aura.addColorStop(0.55, withAlpha(core, 0.1));
+  aura.addColorStop(0.4, withAlpha(core, 0.12));
+  aura.addColorStop(0.72, withAlpha(core, 0.035));
   aura.addColorStop(1, withAlpha(core, 0));
   ctx.fillStyle = aura;
-  ctx.fillRect(boss.x - boss.w, boss.y - boss.w / 2, boss.w * 2, boss.w);
+  ctx.fillRect(boss.x - auraRadius, boss.y - auraRadius, auraRadius * 2, auraRadius * 2);
 
   chamferRect(ctx, x, y, boss.w, boss.h, 20);
   const body = ctx.createLinearGradient(x, y, x, y + boss.h);
