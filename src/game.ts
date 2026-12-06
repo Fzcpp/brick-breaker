@@ -449,35 +449,45 @@ export class Game {
     segments: Array<Array<{ x: number; y: number }>>;
     bounces: Array<{ x: number; y: number }>;
     paddle: { x: number; y: number; angle: number } | null;
+    launching: boolean;
   } | null {
+    const stuckBall = this.balls.find((item) => item.stuck);
+    if (stuckBall) {
+      const offset = clamp((stuckBall.x - this.paddle.x) / (this.paddle.w / 2), -1, 1);
+      const angle = offset * PADDLE_BOUNCE_ANGLE;
+      const length = 260;
+      return {
+        segments: [[
+          { x: stuckBall.x, y: stuckBall.y },
+          {
+            x: stuckBall.x + Math.sin(angle) * length,
+            y: stuckBall.y - Math.cos(angle) * length,
+          },
+        ]],
+        bounces: [],
+        paddle: null,
+        launching: true,
+      };
+    }
+
     const falling = this.balls.filter((item) => !item.stuck && item.dy > 0);
     const ball = falling.length > 0
       ? falling.reduce((lowest, item) => (item.y > lowest.y ? item : lowest))
-      : this.balls.find((item) => item.stuck) ?? this.balls[0];
-    if (!ball) return null;
-    if (!ball.stuck && ball.dy <= 0) return null;
+      : this.balls[0];
+    if (!ball || ball.dy <= 0) return null;
 
     const r = ball.r;
     let x = ball.x;
     let y = ball.y;
-    let dx: number;
-    let dy: number;
-    if (ball.stuck) {
-      const offset = clamp((ball.x - this.paddle.x) / (this.paddle.w / 2), -1, 1);
-      const angle = offset * PADDLE_BOUNCE_ANGLE;
-      dx = Math.sin(angle);
-      dy = -Math.cos(angle);
-    } else {
-      const speed = Math.hypot(ball.dx, ball.dy) || 1;
-      dx = ball.dx / speed;
-      dy = ball.dy / speed;
-    }
+    const speed = Math.hypot(ball.dx, ball.dy) || 1;
+    let dx = ball.dx / speed;
+    let dy = ball.dy / speed;
 
     const segments: Array<Array<{ x: number; y: number }>> = [[{ x, y }]];
     const bounces: Array<{ x: number; y: number }> = [];
     const bricks = this.bricks.filter((brick) => brick.alive).map((brick) => ({ ...brick }));
     const fire = (this.powerups.fire ?? 0) > 0;
-    const maxDistance = ball.stuck ? 680 : 1250;
+    const maxDistance = 1250;
     let travelled = 0;
     let paddle: { x: number; y: number; angle: number } | null = null;
     const pushPoint = (): void => {
@@ -626,8 +636,8 @@ export class Game {
       }
     }
 
-    if (!paddle && !ball.stuck) return null;
-    return { segments, bounces, paddle };
+    if (!paddle) return null;
+    return { segments, bounces, paddle, launching: false };
   }
 
   private rayAimHit(

@@ -864,6 +864,27 @@ function drawAim(ctx: CanvasRenderingContext2D, game: Game): void {
     ctx.fill();
   }
 
+  if (path.launching) {
+    const segment = path.segments[0];
+    if (segment && segment.length >= 2) {
+      const end = segment[segment.length - 1]!;
+      const prev = segment[segment.length - 2]!;
+      const dirX = end.x - prev.x;
+      const dirY = end.y - prev.y;
+      const len = Math.hypot(dirX, dirY) || 1;
+      const ux = dirX / len;
+      const uy = dirY / len;
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(end.x, end.y);
+      ctx.lineTo(end.x - ux * 10 - uy * 5, end.y - uy * 10 + ux * 5);
+      ctx.lineTo(end.x - ux * 10 + uy * 5, end.y - uy * 10 - ux * 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   if (path.paddle) {
     const dirX = Math.sin(path.paddle.angle);
     const dirY = -Math.cos(path.paddle.angle);
