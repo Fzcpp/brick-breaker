@@ -977,3 +977,15 @@ kbd {
     transition-duration: .01ms !important;
   }
 }
+
+/* ================= 微信小游戏竖屏（390×844） ================= */
+@media (max-width: 480px) {
+  .shell { width: 100%; }
+  .brand { width: 100%; max-width: 100%; }
+  .game-title { font-size: clamp(52px, 17vw, 68px); width: 100%; }
+  .title-slash { height: clamp(40px, 13vw, 64px); }
+  .difficulty-row { width: 100%; }
+  .diff-btn { padding: 8px 14px; font-size: 12px; }
+  .mode-card { width: 100%; }
+  .hud-icon { width: 40px; height: 40px; }
+}
